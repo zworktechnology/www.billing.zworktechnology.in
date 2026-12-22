@@ -10,7 +10,7 @@
 @php
     $field = fn (string $name) => old($name, $user->{$name});
     $selectedRoles = old('roles', $user->exists ? $user->roles->pluck('name')->all() : []);
-    $selectedBranches = array_map('intval', old('branches', $user->exists ? $user->branches->pluck('id')->all() : []));
+    $selectedBranches = (array) old('branches', $user->exists ? $user->branches->pluck('uid')->all() : []);
     $heldElsewhere = $user->exists ? $user->roles->pluck('name')->diff($roles->pluck('name')) : collect();
 @endphp
 
@@ -45,7 +45,7 @@
                                         <span class="input-group-text">@</span>
                                         <input type="text" id="username" name="username" maxlength="30" required autocomplete="off" spellcheck="false" autocapitalize="none"
                                             class="form-control @error('username') is-invalid @enderror" value="{{ $field('username') }}"
-                                            data-username-target data-check-url="{{ route('admin.access.username') }}" data-ignore="{{ $user->id }}"
+                                            data-username-target data-check-url="{{ route('admin.access.username') }}" data-ignore="{{ $user->uid }}"
                                             @if ($user->exists) data-touched="1" @endif>
                                         @error('username') <div class="invalid-feedback">{{ $message }}</div> @enderror
                                     </div>
@@ -98,7 +98,7 @@
                                             <input type="checkbox" name="roles[]" value="{{ $role->name }}" @checked(in_array($role->name, $selectedRoles, true)) @disabled($self)>
                                             <span>
                                                 <strong>{{ $role->name }}</strong>
-                                                <small>{{ $role->name === config('access.super_admin') ? 'Everything' : $role->permissions->count() . ' ' . \Illuminate\Support\Str::plural('permission', $role->permissions->count()) }}</small>
+                                                <small>{{ $role->permissions->count() . ' ' . \Illuminate\Support\Str::plural('permission', $role->permissions->count()) }}</small>
                                             </span>
                                         </label>
                                     @endforeach
@@ -123,7 +123,7 @@
                                 <div class="choice-grid" data-choice-list="branches">
                                     @foreach ($branches as $branch)
                                         <label class="choice" data-choice-text="{{ mb_strtolower($branch->name . ' ' . $branch->code) }}">
-                                            <input type="checkbox" name="branches[]" value="{{ $branch->id }}" @checked(in_array($branch->id, $selectedBranches, true))>
+                                            <input type="checkbox" name="branches[]" value="{{ $branch->uid }}" @checked(in_array($branch->uid, $selectedBranches, true))>
                                             <span>
                                                 <strong>{{ $branch->name }}</strong>
                                                 <small>{{ $branch->code }}@unless ($branch->is_active) · inactive @endunless</small>
@@ -178,14 +178,16 @@
                         @endif
                     </div>
                     <div class="panel__foot">
-                        <a href="{{ route('admin.access.index') }}" class="btn btn-outline">Cancel</a>
-                        <button type="submit" class="btn btn-primary">
-                            @if ($user->exists)
-                                <i class="ri-save-3-line"></i> Save changes
-                            @else
-                                <i class="ri-send-plane-line"></i> Create &amp; send link
-                            @endif
-                        </button>
+                        <div class="d-flex gap-2 ms-auto">
+                            <a href="{{ route('admin.access.index') }}" class="btn btn-outline">Cancel</a>
+                            <button type="submit" class="btn btn-primary">
+                                @if ($user->exists)
+                                    <i class="ri-save-3-line"></i> Save changes
+                                @else
+                                    <i class="ri-send-plane-line"></i> Create &amp; send link
+                                @endif
+                            </button>
+                        </div>
                     </div>
                 </section>
             </div>

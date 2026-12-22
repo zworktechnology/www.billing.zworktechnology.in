@@ -20,7 +20,7 @@
             <div class="toolbar__search">
                 <i class="ri-search-line" aria-hidden="true"></i>
                 <label for="q" class="visually-hidden">Search branches</label>
-                <input type="search" id="q" name="q" value="{{ request('q') }}" class="form-control" placeholder="Search name, code or city">
+                <input type="search" id="q" name="q" value="{{ request('q') }}" class="form-control" placeholder="Search name, code, city or GSTIN">
                 @if ($status)<input type="hidden" name="status" value="{{ $status }}">@endif
             </div>
             <nav class="seg" aria-label="Filter by status">
@@ -54,6 +54,7 @@
                         <tr>
                             <th scope="col">Branch</th>
                             <th scope="col">Code</th>
+                            <th scope="col">GST</th>
                             <th scope="col">Location</th>
                             <th scope="col">Contact</th>
                             <th scope="col">Status</th>
@@ -65,6 +66,10 @@
                             <tr>
                                 <td><span class="cell-title">{{ $branch->name }}</span></td>
                                 <td><span class="code-tag">{{ $branch->code }}</span></td>
+                                <td>
+                                    <span class="cell-title">{{ $branch->gstin ?: '—' }}</span>
+                                    <span class="cell-sub">{{ ! $branch->files_gst ? "Doesn't file GST" : ($branch->gstin ? 'Files GST' : 'Files GST, GSTIN missing') }}</span>
+                                </td>
                                 <td>
                                     <span class="cell-title">{{ $branch->location() }}</span>
                                     @if ($branch->pincode)<span class="cell-sub">{{ $branch->pincode }}</span>@endif
@@ -89,7 +94,7 @@
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="icon-btn-sm icon-btn-sm--danger" title="Delete" aria-label="Delete {{ $branch->name }}"
-                                                data-confirm="Delete branch {{ $branch->name }}? This can't be undone."><i class="ri-delete-bin-line"></i></button>
+                                                data-confirm="Delete branch {{ $branch->name }}?" data-confirm-note="This can't be undone." data-confirm-yes="Delete branch"><i class="ri-delete-bin-line"></i></button>
                                         </form>
                                     @endcan
                                 </td>

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="back" gradientUnits="userSpaceOnUse" x1="0" y1="280" x2="860" y2="900">
+      <stop offset="0" stop-color="#27272b"/><stop offset=".6" stop-color="#242428"/><stop offset="1" stop-color="#34343a"/>
+    </linearGradient>
+    <linearGradient id="front" gradientUnits="userSpaceOnUse" x1="640" y1="0" x2="60" y2="640">
+      <stop offset="0" stop-color="#2b2b2f"/><stop offset=".55" stop-color="#37373c"/><stop offset="1" stop-color="#2c2c30"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="26"/></filter>
+    <filter id="shade" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="20"/></filter>
+    <path id="b" d="M-60 318C240 250 560 330 720 520C850 675 890 800 810 1010"/>
+    <path id="f" d="M470 -90C640 30 670 190 560 340C440 500 200 575 -60 545"/>
+  </defs>
+  <rect width="1440" height="900" fill="#0c0c0e"/>
+  <g fill="none">
+    <use href="#b" stroke="url(#back)" stroke-width="170"/>
+    <use href="#b" stroke="#6b6b73" stroke-opacity=".28" stroke-width="50" filter="url(#soft)" transform="translate(18 -26)"/>
+    <use href="#f" stroke="#000000" stroke-opacity=".45" stroke-width="172" filter="url(#shade)"/>
+    <use href="#f" stroke="url(#front)" stroke-width="170"/>
+    <use href="#f" stroke="#8a8a93" stroke-opacity=".28" stroke-width="52" filter="url(#soft)" transform="translate(-14 -18)"/>
+  </g>
+</svg>

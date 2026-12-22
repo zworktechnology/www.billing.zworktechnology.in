@@ -3,11 +3,11 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\Branch;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Models\WhatsAppMessage;
 use App\Services\WhatsApp\OtpSender;
-use Spatie\Permission\Models\Role;
 use Tests\Feature\Auth\FakeOtpSender;
 
 class AccessTest extends AdminTestCase
@@ -50,7 +50,7 @@ class AccessTest extends AdminTestCase
         $role = Role::create(['name' => 'Accounts', 'guard_name' => 'web']);
         $branch = Branch::factory()->create();
 
-        $user = $this->invite(overrides: ['roles' => ['Accounts'], 'branches' => [$branch->id]]);
+        $user = $this->invite(overrides: ['roles' => ['Accounts'], 'branches' => [$branch->uid]]);
 
         $this->assertSame('asha@example.test', $user->email);
         $this->assertSame('9876543210', $user->mobile);
@@ -116,7 +116,7 @@ class AccessTest extends AdminTestCase
 
         // Resend replaces the token.
         $this->travel(2)->minutes();
-        $this->actingAs($admin)->post("/admin/access/{$user->id}/resend")->assertSessionHas('success');
+        $this->actingAs($admin)->post("/admin/access/{$user->uid}/resend")->assertSessionHas('success');
         auth()->logout();
         $second = $this->whatsapp->activations[1]['token'];
         $this->get("/activate/{$first}")->assertStatus(410);
@@ -132,7 +132,7 @@ class AccessTest extends AdminTestCase
         $admin = $this->superAdmin();
         $user = $this->invite($admin);
 
-        $this->actingAs($admin)->post("/admin/access/{$user->id}/resend")->assertSessionHas('warning');
+        $this->actingAs($admin)->post("/admin/access/{$user->uid}/resend")->assertSessionHas('warning');
         $this->assertCount(1, $this->whatsapp->activations);
     }
 
@@ -174,7 +174,7 @@ class AccessTest extends AdminTestCase
 
         // A Super Admin's access cannot be touched by them either.
         $super = $this->superAdmin();
-        $this->actingAs($admin)->get("/admin/access/{$super->id}/edit")->assertForbidden();
+        $this->actingAs($admin)->get("/admin/access/{$super->uid}/edit")->assertForbidden();
     }
 
     public function test_editing_keeps_roles_the_editor_cannot_give(): void
@@ -184,7 +184,7 @@ class AccessTest extends AdminTestCase
         $boss = Role::create(['name' => 'Boss', 'guard_name' => 'web'])->syncPermissions(['roles.delete']);
         $target = User::factory()->create()->assignRole($boss);
 
-        $this->actingAs($editor)->put("/admin/access/{$target->id}", [
+        $this->actingAs($editor)->put("/admin/access/{$target->uid}", [
             'name' => 'New Name', 'username' => $target->username, 'email' => $target->email, 'mobile' => $target->mobile,
             'valid_hours' => 72, 'roles' => ['Viewer'],
         ])->assertRedirect(route('admin.access.index'));
@@ -199,21 +199,21 @@ class AccessTest extends AdminTestCase
         $admin = $this->superAdmin();
         $user = $this->invite($admin);
 
-        $this->actingAs($admin)->delete("/admin/access/{$user->id}")->assertSessionHas('success');
+        $this->actingAs($admin)->delete("/admin/access/{$user->uid}")->assertSessionHas('success');
         $this->assertNull(User::find($user->id));
 
         $active = User::factory()->create();
-        $this->actingAs($admin)->delete("/admin/access/{$active->id}")->assertSessionHas('warning');
+        $this->actingAs($admin)->delete("/admin/access/{$active->uid}")->assertSessionHas('warning');
         $this->assertNotNull($active->fresh());
 
-        $this->actingAs($admin)->patch("/admin/access/{$active->id}/suspend")->assertSessionHas('success');
+        $this->actingAs($admin)->patch("/admin/access/{$active->uid}/suspend")->assertSessionHas('success');
         $this->assertFalse($active->fresh()->canSignIn());
         $this->assertSame('suspended', $active->fresh()->accessStatus());
 
-        $this->actingAs($admin)->patch("/admin/access/{$active->id}/restore")->assertSessionHas('success');
+        $this->actingAs($admin)->patch("/admin/access/{$active->uid}/restore")->assertSessionHas('success');
         $this->assertTrue($active->fresh()->canSignIn());
 
-        $this->actingAs($admin)->patch("/admin/access/{$admin->id}/suspend")->assertSessionHas('warning');
+        $this->actingAs($admin)->patch("/admin/access/{$admin->uid}/suspend")->assertSessionHas('warning');
         $this->assertTrue($admin->fresh()->canSignIn());
     }
 

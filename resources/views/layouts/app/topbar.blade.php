@@ -1,25 +1,19 @@
 @php
     $me = auth()->user();
-    $initials = collect(preg_split('/\s+/', trim($me->name)))->filter()->take(2)
-        ->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('') ?: '?';
     $branchService = app(\App\Services\CurrentBranch::class);
     $currentBranch = $branchService->get($me);
     $branches = $branchService->available($me);
 @endphp
 
 <header class="app-topbar">
-    <button type="button" class="app-icon-btn d-lg-none" data-sidebar-open aria-controls="app-sidebar" aria-label="Open menu">
+    <button type="button" class="app-icon-btn d-lg-none" data-sidebar-open aria-controls="app-sidebar" aria-expanded="false" aria-label="Open menu">
         <i class="ri-menu-2-line"></i>
     </button>
 
     <nav class="app-crumbs" aria-label="Breadcrumb">
         <a href="{{ route('home') }}"><i class="ri-home-5-line" aria-hidden="true"></i><span class="visually-hidden">Home</span></a>
-        @if (request()->routeIs('account.*'))
-            <i class="ri-arrow-right-s-line" aria-hidden="true"></i><span>My account</span>
-        @elseif (request()->routeIs('admin.logs.*'))
-            <i class="ri-arrow-right-s-line" aria-hidden="true"></i><span>Monitoring</span>
-        @elseif (request()->routeIs('admin.*'))
-            <i class="ri-arrow-right-s-line" aria-hidden="true"></i><span>Administration</span>
+        @if ($section = \App\Support\Navigation::current())
+            <i class="ri-arrow-right-s-line" aria-hidden="true"></i><span>{{ $section }}</span>
         @endif
         <i class="ri-arrow-right-s-line" aria-hidden="true"></i>
         <span aria-current="page">@yield('title')</span>
@@ -43,7 +37,7 @@
                     <small class="text-muted">{{ $branches->count() }} available</small>
                 </div>
 
-                @if ($branches->count() > 6)
+                @if ($branches->count() > 1)
                     <div class="branch-menu__search">
                         <i class="ri-search-line" aria-hidden="true"></i>
                         <input type="search" class="form-control" placeholder="Find a branch" aria-label="Find a branch" data-branch-filter>
@@ -63,7 +57,7 @@
                         @csrf
                         @foreach ($branches as $b)
                             @php $isCurrent = $currentBranch && $currentBranch->id === $b->id; @endphp
-                            <button type="submit" name="branch_id" value="{{ $b->id }}" class="branch-item {{ $isCurrent ? 'is-current' : '' }}"
+                            <button type="submit" name="branch" value="{{ $b->uid }}" class="branch-item {{ $isCurrent ? 'is-current' : '' }}"
                                 data-branch-item="{{ strtolower($b->name . ' ' . $b->code . ' ' . $b->city) }}" @if ($isCurrent) aria-current="true" @endif>
                                 <span class="branch-item__code">{{ \Illuminate\Support\Str::limit($b->code, 6, '') }}</span>
                                 <span class="branch-item__text">
@@ -86,7 +80,7 @@
 
         <div class="dropdown">
             <button type="button" class="app-user" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu">
-                <span class="app-avatar">{{ $initials }}</span>
+                @include('partials.avatar', ['user' => $me, 'class' => 'app-avatar'])
                 <span class="app-user__text d-none d-md-flex">
                     <strong>{{ $me->name }}</strong>
                     <small>{{ '@' . $me->username }}</small>
@@ -96,7 +90,7 @@
 
             <div class="dropdown-menu dropdown-menu-end app-menu">
                 <div class="app-menu__head">
-                    <span class="app-avatar app-avatar--lg">{{ $initials }}</span>
+                    @include('partials.avatar', ['user' => $me, 'class' => 'app-avatar app-avatar--lg'])
                     <div class="min-w-0">
                         <strong class="d-block text-truncate">{{ $me->name }}</strong>
                         <small class="d-block text-truncate text-muted">{{ $me->email }}</small>

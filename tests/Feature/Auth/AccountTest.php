@@ -13,7 +13,7 @@ class AccountTest extends AuthTestCase
     {
         $user = $this->makeUser();
 
-        $this->actingAs($user)->get('/home')->assertOk()->assertSee('Nothing here yet')->assertDontSee('Administration');
+        $this->actingAs($user)->get('/home')->assertOk()->assertSee('Welcome back')->assertDontSee('Administration');
         $this->actingAs($user)->get('/account/profile')->assertOk()->assertSee('Personal details')->assertSee('Contact details')
             ->assertSee('+91 ••••••3210')->assertDontSee('9876543210');
         $this->actingAs($user)->get('/account/security')->assertOk()->assertSee('Change password')

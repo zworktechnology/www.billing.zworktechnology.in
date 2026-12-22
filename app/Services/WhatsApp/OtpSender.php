@@ -8,7 +8,6 @@ interface OtpSender
      * Deliver a one-time code to a WhatsApp number.
      *
      * @param  string  $msisdn  Full international number, digits only (e.g. 919876543210).
-     *
      * @return string|null The provider's message id, when it gives one.
      *
      * @throws WhatsAppDeliveryException

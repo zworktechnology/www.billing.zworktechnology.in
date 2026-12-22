@@ -1,15 +1,18 @@
 {{--
     One real input (works without JS, supports paste and iOS/Android one-time-code autofill),
-    drawn as 4 boxes once JS is on.
+    drawn as boxes once JS is on.
 --}}
-@php $length = config('otp.length'); @endphp
+@php
+    $length = $length ?? config('otp.length');
+    $numeric = $numeric ?? false; // authenticator apps use digits only
+@endphp
 
 <div class="secure-otp" data-otp data-length="{{ $length }}">
-    <label class="visually-hidden" for="{{ $id ?? 'code' }}">{{ $length }}-character verification code</label>
+    <label class="visually-hidden" for="{{ $id ?? 'code' }}">{{ $length }}-{{ $numeric ? 'digit' : 'character' }} verification code</label>
     <input type="text" id="{{ $id ?? 'code' }}" name="{{ $name ?? 'code' }}"
         class="secure-otp__input @if ($error) is-invalid @endif"
-        inputmode="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"
-        maxlength="{{ $length }}" pattern="[A-Za-z0-9]{{ '{' . $length . '}' }}" required
+        inputmode="{{ $numeric ? 'numeric' : 'text' }}" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"
+        maxlength="{{ $length }}" pattern="{{ $numeric ? '[0-9]' : '[A-Za-z0-9]' }}{{ '{' . $length . '}' }}" required
         @if (!empty($autofocus)) autofocus @endif
         @if ($error) aria-invalid="true" aria-describedby="{{ $id ?? 'code' }}-error" @endif>
     <div class="secure-otp__cells" aria-hidden="true">
@@ -20,5 +23,5 @@
 </div>
 
 @if ($error)
-    <p class="secure-error text-center" id="{{ $id ?? 'code' }}-error" role="alert">{{ $error }}</p>
+    <p class="secure-error" id="{{ $id ?? 'code' }}-error" role="alert">{{ $error }}</p>
 @endif

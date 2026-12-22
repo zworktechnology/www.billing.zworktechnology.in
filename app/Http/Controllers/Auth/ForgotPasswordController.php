@@ -178,6 +178,7 @@ class ForgotPasswordController extends Controller
         $this->sessions->revoke($user);
         $this->otp->invalidate($user, OtpPurpose::PasswordReset);
         $this->otp->invalidate($user, OtpPurpose::Login);
+        $this->otp->invalidate($user, OtpPurpose::LoginEmail);
         $this->log->record('password.reset', $user);
 
         $pending->clear();

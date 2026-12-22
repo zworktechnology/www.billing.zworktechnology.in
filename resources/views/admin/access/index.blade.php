@@ -68,7 +68,7 @@
                             <tr>
                                 <td>
                                     <div class="person">
-                                        <span class="person__avatar" aria-hidden="true">{{ $u->initials() }}</span>
+                                        @include('partials.avatar', ['user' => $u, 'class' => 'person__avatar'])
                                         <div>
                                             <span class="cell-title">{{ $u->name }} @if ($isSelf)<span class="chip chip--primary ms-1">You</span>@endif</span>
                                             <span class="cell-sub">{{ '@' . $u->username }}@if ($u->designation) · {{ $u->designation }}@endif</span>
@@ -123,7 +123,7 @@
                                                 <form method="POST" action="{{ route('admin.access.suspend', $u) }}">
                                                     @csrf @method('PATCH')
                                                     <button type="submit" class="icon-btn-sm icon-btn-sm--danger" title="Suspend" aria-label="Suspend {{ $u->name }}"
-                                                        data-confirm="Suspend {{ $u->name }}? They will be signed out everywhere and can't sign in until restored."><i class="ri-user-forbid-line"></i></button>
+                                                        data-confirm="Suspend {{ $u->name }}?" data-confirm-note="They will be signed out everywhere and can't sign in until restored." data-confirm-yes="Suspend"><i class="ri-user-forbid-line"></i></button>
                                                 </form>
                                             @elseif ($st === 'suspended')
                                                 <form method="POST" action="{{ route('admin.access.restore', $u) }}">
@@ -137,7 +137,7 @@
                                                 <form method="POST" action="{{ route('admin.access.destroy', $u) }}">
                                                     @csrf @method('DELETE')
                                                     <button type="submit" class="icon-btn-sm icon-btn-sm--danger" title="Cancel invitation" aria-label="Cancel invitation for {{ $u->name }}"
-                                                        data-confirm="Cancel the invitation for {{ $u->name }}? Their unused account is removed and the link stops working."><i class="ri-close-circle-line"></i></button>
+                                                        data-confirm="Remove the invitation for {{ $u->name }}?" data-confirm-note="Their unused account is removed and the link stops working." data-confirm-yes="Remove invitation"><i class="ri-close-circle-line"></i></button>
                                                 </form>
                                             @endcan
                                         @endif

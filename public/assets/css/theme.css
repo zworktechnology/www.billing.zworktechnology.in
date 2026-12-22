@@ -1,0 +1,49 @@
+/* ==========================================================================
+   Zwork Billing theme. The one place for colours, type and corner sizes.
+   auth.css, app.css and notify.css all read these values, so changing
+   something here changes it on every screen.
+   ========================================================================== */
+
+:root {
+    --z-font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+    /* Paper and ink */
+    --z-bg: #f4f4f5;
+    --z-surface: #ffffff;
+    --z-surface-2: #f9f9fa;
+    --z-text: #18181b;
+    --z-muted: #5b5b63;
+    --z-faint: #83838b;
+    --z-border: #dedee2;
+
+    /* Black. "strong" is the hover shade, so it is a step lighter. */
+    --z-primary: #18181b;
+    --z-primary-strong: #3a3a40;
+    --z-primary-soft: #ececef;
+    --z-ring: rgba(24, 24, 27, .18);
+
+    /* Dark surfaces: sidebar and sign-in panel */
+    --z-deep: #121214;
+    --z-deep-2: #26262a;
+    --z-deep-line: rgba(255, 255, 255, .13);
+    --z-deep-text: #ffffff;
+    --z-deep-muted: #b4b4bc;
+    --z-deep-accent: #d4d4d8;
+
+    /* Status */
+    --z-ok: #14753f;
+    --z-ok-soft: #e4f4e9;
+    --z-warn: #8f5400;
+    --z-warn-soft: #fdf1dc;
+    --z-danger: #b3261e;
+    --z-danger-soft: #fbeae8;
+    --z-info: #1d5fa8;
+    --z-info-soft: #e6f0fa;
+    --z-wa: #14803f;
+
+    --z-radius: 8px;
+    --z-radius-lg: 10px;
+}
+
+/* Bootstrap sets its own heading font; keep one typeface everywhere. */
+h1, h2, h3, h4, h5, h6 { font-family: inherit; }

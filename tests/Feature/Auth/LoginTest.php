@@ -195,11 +195,13 @@ class LoginTest extends AuthTestCase
         $this->makeUser();
         $this->whatsapp->fail = true;
 
+        // They land on the code page, where another method can be picked.
         $this->post('/login', ['login' => 'asha', 'password' => self::PASSWORD])
-            ->assertSessionHasErrors('login');
+            ->assertRedirect(route('login.otp'))->assertSessionHas('danger');
 
         $this->assertSame(0, OtpCode::count());
-        $this->get('/login/verify')->assertRedirect(route('login'));
+        $this->get('/login/verify')->assertOk()->assertSee('Choose how you want to get your code.')->assertDontSee('Verify and continue');
+        $this->assertGuest();
     }
 
     public function test_password_step_is_rate_limited(): void

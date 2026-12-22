@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Services\Access\Invitations;
 use App\Services\Auth\AuthLogger;
 use App\Services\Auth\UserSessions;
+use App\Support\Access;
 use App\Support\Phone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -18,7 +20,6 @@ use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use Spatie\Permission\Models\Role;
 
 /**
  * ACCESS: invite people (account created switched off, activation link sent on
@@ -112,7 +113,7 @@ class AccessController extends Controller implements HasMiddleware
             $kept = $user->roles->pluck('name')->diff($assignable);
             $user->syncRoles($kept->merge($data['roles'] ?? [])->unique()->values()->all());
         }
-        $user->branches()->sync($data['branches'] ?? []);
+        $user->branches()->sync($data['branches']);
 
         if ($waiting && $user->invitation) {
             $user->invitation->forceFill(['note' => $data['note'] ?? null, 'valid_hours' => (int) $data['valid_hours']])->save();
@@ -190,16 +191,16 @@ class AccessController extends Controller implements HasMiddleware
         return back()->with('success', "{$user->name} can sign in again.");
     }
 
-    /** Live username suggestion for the form: GET ?name=…&username=…&ignore=id */
+    /** Live username suggestion for the form: GET ?name=…&username=…&ignore=uid */
     public function username(Request $request): JsonResponse
     {
         $request->validate([
             'name' => ['nullable', 'string', 'max:100'],
             'username' => ['nullable', 'string', 'max:30'],
-            'ignore' => ['nullable', 'integer'],
+            'ignore' => ['nullable', 'string', 'max:16'],
         ]);
 
-        $ignore = $request->integer('ignore') ?: null;
+        $ignore = $request->input('ignore');
         $username = (string) $request->input('username');
 
         return response()->json([
@@ -215,33 +216,31 @@ class AccessController extends Controller implements HasMiddleware
         return User::query()->where('deleted', 0);
     }
 
-    /** Only a Super Admin may manage a Super Admin. */
+    /** Only someone with a top role may manage a person with a top role. */
     private function guard(Request $request, User $user): void
     {
         abort_if((int) $user->deleted === 1, 404);
 
-        $super = config('access.super_admin');
-        abort_if($user->hasRole($super) && ! $request->user()->hasRole($super), 403, 'Only a Super Admin can change a Super Admin.');
+        abort_if($user->hasTopRole() && ! $request->user()->hasTopRole(), 403, 'Only a Developer or Super Admin can change this person.');
     }
 
     /**
-     * Roles the current admin may hand out: a Super Admin may give any role;
+     * Roles the current admin may hand out: someone with a top role may give any role;
      * anyone else only roles whose permissions they hold themselves.
      *
      * @return Collection<int, Role>
      */
     private function assignableRoles(User $by): Collection
     {
-        $roles = Role::with('permissions:id,name')->orderBy('name')->get();
-        $super = config('access.super_admin');
+        $roles = Access::sortRoles(Role::with('permissions:id,name')->get());
 
-        if ($by->hasRole($super)) {
+        if ($by->hasTopRole()) {
             return $roles;
         }
 
         $held = $by->getAllPermissions()->pluck('name');
 
-        return $roles->reject(fn ($r) => $r->name === $super || $r->permissions->pluck('name')->diff($held)->isNotEmpty())->values();
+        return $roles->reject(fn ($r) => Access::isTop($r) || $r->permissions->pluck('name')->diff($held)->isNotEmpty())->values();
     }
 
     private function formData(User $user, UserInvitation $invitation): array
@@ -250,7 +249,7 @@ class AccessController extends Controller implements HasMiddleware
             'user' => $user,
             'invitation' => $invitation,
             'roles' => $this->assignableRoles(request()->user()),
-            'branches' => Branch::orderBy('name')->get(['id', 'name', 'code', 'is_active']),
+            'branches' => Branch::orderBy('name')->get(['id', 'uid', 'name', 'code', 'is_active']),
             'validity' => UserInvitation::VALIDITY,
             'waiting' => ! $user->exists || ($user->activated_at === null && (int) $user->active_status === 1),
             'self' => $user->exists && request()->user()->is($user),
@@ -278,7 +277,7 @@ class AccessController extends Controller implements HasMiddleware
 
         $roleIds = $this->assignableRoles($request->user())->pluck('name')->all();
 
-        return $request->validate([
+        $data = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:100', "regex:/^[\pL\s.'-]+$/u"],
             'designation' => ['nullable', 'string', 'max:100'],
             'username' => ['required', 'string', 'min:3', 'max:30', 'regex:/^[a-z0-9._-]+$/', Rule::unique('users', 'username')->ignore($user?->id)],
@@ -289,7 +288,7 @@ class AccessController extends Controller implements HasMiddleware
             'roles' => ['nullable', 'array'],
             'roles.*' => ['string', Rule::in($roleIds)],
             'branches' => ['nullable', 'array'],
-            'branches.*' => ['integer', 'exists:branches,id'],
+            'branches.*' => ['string', 'exists:branches,uid'],
         ], [
             'name.regex' => 'Name may contain letters, spaces, dots, apostrophes and hyphens only.',
             'username.regex' => 'Use lowercase letters, numbers, dots, dashes or underscores.',
@@ -299,5 +298,10 @@ class AccessController extends Controller implements HasMiddleware
             'mobile.unique' => 'Another account already uses this WhatsApp number.',
             'roles.*.in' => 'You cannot give one of the selected roles.',
         ]);
+
+        // The form sends the branches' codes; the rest of the app works with their ids.
+        $data['branches'] = Branch::whereIn('uid', $data['branches'] ?? [])->pluck('id')->all();
+
+        return $data;
     }
 }

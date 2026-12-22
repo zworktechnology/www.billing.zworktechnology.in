@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Permission;
+use App\Models\Role;
 use App\Services\Auth\AuthLogger;
 use App\Support\Access;
 use Illuminate\Http\RedirectResponse;
@@ -11,7 +13,6 @@ use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use Spatie\Permission\Models\Permission;
 
 class PermissionController extends Controller implements HasMiddleware
 {
@@ -57,9 +58,11 @@ class PermissionController extends Controller implements HasMiddleware
         ]);
 
         $permission = Permission::create(['name' => $request->input('name'), 'guard_name' => 'web']);
+        $holders = array_values(array_filter(Access::topRoles(), fn ($role) => Access::startsWith($role, $permission->name)));
+        Role::whereIn('name', $holders)->get()->each->givePermissionTo($permission);
         $this->log->record('permission.created', $request->user(), ['permission' => $permission->name]);
 
-        return redirect()->route('admin.permissions.index')->with('success', "Permission {$permission->name} created.");
+        return redirect()->route('admin.permissions.index')->with('success', "Permission {$permission->name} created".($holders ? ' and given to '.implode(' and ', $holders) : '').'.');
     }
 
     public function destroy(Request $request, Permission $permission): RedirectResponse

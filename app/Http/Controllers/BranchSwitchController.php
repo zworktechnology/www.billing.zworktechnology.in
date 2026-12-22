@@ -13,10 +13,10 @@ class BranchSwitchController extends Controller
 {
     public function __invoke(Request $request, CurrentBranch $current, AuthLogger $log): RedirectResponse
     {
-        $data = $request->validate(['branch_id' => ['required', 'integer']]);
+        $data = $request->validate(['branch' => ['required', 'string']]);
         $user = $request->user();
 
-        $branch = $current->available($user)->firstWhere('id', (int) $data['branch_id']);
+        $branch = $current->available($user)->firstWhere('uid', $data['branch']);
 
         if (! $branch) {
             return back()->with('warning', 'That branch is not available.');
@@ -33,6 +33,11 @@ class BranchSwitchController extends Controller
     private function backTo(Request $request): RedirectResponse
     {
         $previous = url()->previous();
+
+        // A year's own pages belong to the old branch, so show the new branch's years instead.
+        if (Str::startsWith($previous, route('admin.financial-years.index').'/')) {
+            return redirect()->route('admin.financial-years.index');
+        }
 
         return Str::startsWith($previous, url('/').'/') && ! Str::contains($previous, ['/edit', '/create'])
             ? redirect()->to($previous)

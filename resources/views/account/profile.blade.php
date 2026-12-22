@@ -4,16 +4,13 @@
 @section('subtitle', 'Your personal details and the contacts we use to verify it\'s you.')
 
 @push('styles')
-    <link href="{{ asset('assets/css/auth.css') }}?v=7" rel="stylesheet">
+    <link href="{{ asset('assets/css/auth.css') }}?v=14" rel="stylesheet">
 @endpush
 @push('scripts')
     <script src="{{ asset('assets/js/auth.js') }}?v=6" defer></script>
 @endpush
 
 @php
-    $initials = collect(preg_split('/\s+/', trim($user->name)))->filter()->take(2)
-        ->map(fn ($p) => mb_strtoupper(mb_substr($p, 0, 1)))->implode('') ?: '?';
-
     $contacts = [
         'email' => [
             'label' => 'Email address',
@@ -38,16 +35,33 @@
 
 @section('content')
     <section class="panel profile-card" aria-label="Account summary">
-        <span class="app-avatar app-avatar--xl">{{ $initials }}</span>
+        @include('partials.avatar', ['user' => $user, 'class' => 'app-avatar app-avatar--xl'])
         <div class="profile-card__main">
             <h2 class="profile-card__name">{{ $user->name }}</h2>
             <p class="profile-card__handle">{{ '@' . $user->username }}</p>
             <div class="profile-card__chips">
-                <span class="chip chip--ok"><i class="ri-shield-check-line"></i> Two-step sign-in</span>
+                <span class="chip chip--ok"><i class="ri-shield-check-line"></i> Two-factor on</span>
                 @if ($user->email_verified_at)
                     <span class="chip chip--primary"><i class="ri-mail-check-line"></i> Email verified</span>
                 @endif
             </div>
+            <div class="avatar-actions">
+                <form method="POST" action="{{ route('account.avatar.update') }}" enctype="multipart/form-data" data-avatar-form>
+                    @csrf
+                    <input type="file" id="avatar" name="avatar" accept="image/jpeg,image/png,image/webp" class="visually-hidden" required
+                        aria-describedby="avatar-error">
+                    <label for="avatar" class="btn btn-outline btn-sm"><i class="ri-camera-line" aria-hidden="true"></i> <span data-avatar-label>{{ $user->avatar ? 'Change picture' : 'Add picture' }}</span></label>
+                    <button type="submit" class="btn btn-primary btn-sm avatar-actions__nojs">Upload</button>
+                </form>
+                @if ($user->avatar)
+                    <form method="POST" action="{{ route('account.avatar.destroy') }}">
+                        @csrf
+                        @method('DELETE')
+                        <button type="submit" class="btn btn-outline btn-sm" data-confirm="Remove your profile picture?" data-confirm-note="Your initials will be shown instead." data-confirm-yes="Remove">Remove</button>
+                    </form>
+                @endif
+            </div>
+            <p class="avatar-error" id="avatar-error" role="alert" data-avatar-error>{{ $errors->avatar->first('avatar') }}</p>
         </div>
         <dl class="profile-card__facts">
             <div><dt>Member since</dt><dd>{{ $user->created_at?->format('d M Y') ?? '—' }}</dd></div>

@@ -22,7 +22,14 @@ return [
     // Codes a user may request per purpose per hour.
     'max_sends_per_hour' => 5,
 
-    // Days a browser stays trusted after "Remember this device" (WhatsApp code skipped, password still needed).
+    // Name shown inside Authy / Google Authenticator.
+    'app_issuer' => env('OTP_APP_ISSUER', 'Zwork Billing'),
+
+    // Authenticator app: wrong codes allowed per account before a pause.
+    'app_max_attempts' => 5,
+    'app_lock_minutes' => 15,
+
+    // Days a browser stays trusted after "Remember this device" (code skipped, password still needed).
     'remember_device_days' => (int) env('OTP_REMEMBER_DEVICE_DAYS', 15),
 
     // Minutes a pending login / reset / mobile-change step stays open.

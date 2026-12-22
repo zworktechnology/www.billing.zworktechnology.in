@@ -4,7 +4,7 @@
 @section('subtitle', 'Devices currently signed in to your account. Sign out any you don\'t recognise.')
 
 @push('styles')
-    <link href="{{ asset('assets/css/auth.css') }}?v=7" rel="stylesheet">
+    <link href="{{ asset('assets/css/auth.css') }}?v=14" rel="stylesheet">
 @endpush
 @push('scripts')
     <script src="{{ asset('assets/js/auth.js') }}?v=6" defer></script>
@@ -54,7 +54,7 @@
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="btn btn-danger-soft btn-sm"
-                                        data-confirm="Sign out {{ $session->device->label() }}?">
+                                        data-confirm="Sign out {{ $session->device->label() }}?" data-confirm-note="That device will have to sign in again." data-confirm-yes="Sign out">
                                         <i class="ri-logout-box-r-line"></i><span class="d-none d-sm-inline">Sign out</span>
                                     </button>
                                 </form>
@@ -98,7 +98,7 @@
             <div>
                 <h2 class="panel__title" id="trusted-heading">Remembered devices</h2>
                 <p class="panel__desc">
-                    Browsers where you ticked "Remember this device" skip the WhatsApp code for {{ $rememberDays }} days. Your password is always required.
+                    Browsers where you ticked "Remember this device" skip the sign-in code for {{ $rememberDays }} days. Your password is always required.
                 </p>
             </div>
         </div>
@@ -119,7 +119,7 @@
                         <form method="POST" action="{{ route('account.trusted.forget') }}">
                             @csrf
                             @method('DELETE')
-                            <button type="submit" class="btn btn-danger-soft btn-sm" data-confirm="Forget all remembered devices? The WhatsApp code will be asked again everywhere.">
+                            <button type="submit" class="btn btn-danger-soft btn-sm" data-confirm="Forget all remembered devices?" data-confirm-note="The sign-in code will be asked again everywhere." data-confirm-yes="Forget all">
                                 <i class="ri-delete-bin-line"></i> Forget all
                             </button>
                         </form>

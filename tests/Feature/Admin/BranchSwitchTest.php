@@ -25,7 +25,7 @@ class BranchSwitchTest extends AdminTestCase
         Branch::factory()->create(['name' => 'Alpha Branch']);
         $zeta = Branch::factory()->create(['name' => 'Zeta Branch']);
 
-        $this->actingAs($user)->from('/account/profile')->post('/branch/switch', ['branch_id' => $zeta->id])
+        $this->actingAs($user)->from('/account/profile')->post('/branch/switch', ['branch' => $zeta->uid])
             ->assertRedirect('/account/profile')->assertSessionHas('success', 'Switched to Zeta Branch.');
 
         $this->assertSame($zeta->id, $user->fresh()->current_branch_id);
@@ -38,9 +38,9 @@ class BranchSwitchTest extends AdminTestCase
         $user = User::factory()->create();
         $closed = Branch::factory()->create(['is_active' => false]);
 
-        $this->actingAs($user)->post('/branch/switch', ['branch_id' => $closed->id])->assertSessionHas('warning');
-        $this->actingAs($user)->post('/branch/switch', ['branch_id' => 99999])->assertSessionHas('warning');
-        $this->actingAs($user)->post('/branch/switch', ['branch_id' => 'x'])->assertSessionHasErrors('branch_id');
+        $this->actingAs($user)->post('/branch/switch', ['branch' => $closed->uid])->assertSessionHas('warning');
+        $this->actingAs($user)->post('/branch/switch', ['branch' => '99999'])->assertSessionHas('warning');
+        $this->actingAs($user)->post('/branch/switch', ['branch' => ['x']])->assertSessionHasErrors('branch');
         $this->assertNull($user->fresh()->current_branch_id);
     }
 
@@ -59,7 +59,7 @@ class BranchSwitchTest extends AdminTestCase
         $branch = Branch::factory()->create();
 
         $this->actingAs(User::factory()->create())->from('https://evil.example/x')
-            ->post('/branch/switch', ['branch_id' => $branch->id])->assertRedirect(route('home'));
+            ->post('/branch/switch', ['branch' => $branch->uid])->assertRedirect(route('home'));
     }
 
     public function test_empty_state_offers_to_add_a_branch_to_those_allowed(): void

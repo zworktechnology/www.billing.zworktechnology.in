@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasUid;
+use App\Support\Access;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -13,7 +15,7 @@ use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable
 {
-    use HasFactory, HasRoles, Notifiable;
+    use HasFactory, HasRoles, HasUid, Notifiable;
 
     protected $fillable = [
         'name',
@@ -29,6 +31,8 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'authenticator_secret',
+        'recovery_codes',
     ];
 
     protected function casts(): array
@@ -40,6 +44,10 @@ class User extends Authenticatable
             'activated_at' => 'datetime',
             'force_password_change' => 'boolean',
             'password' => 'hashed',
+            'authenticator_secret' => 'encrypted',
+            'authenticator_enabled_at' => 'datetime',
+            'two_factor_off' => 'array',
+            'recovery_codes' => 'encrypted:array',
         ];
     }
 
@@ -52,6 +60,17 @@ class User extends Authenticatable
     public function canSignIn(): bool
     {
         return (int) $this->active_status === 0 && (int) $this->deleted === 0;
+    }
+
+    /** Is a Developer or Super Admin: may manage everyone and give any role or permission. */
+    public function hasTopRole(): bool
+    {
+        return $this->hasRole(Access::topRoles());
+    }
+
+    public function hasAuthenticator(): bool
+    {
+        return $this->authenticator_enabled_at !== null && $this->authenticator_secret !== null;
     }
 
     public function authLogs(): HasMany
@@ -112,6 +131,12 @@ class User extends Authenticatable
         }
 
         return 'suspended';
+    }
+
+    /** Address of the profile picture, or null. It changes with each new picture, so browsers never show an old one. */
+    public function avatarUrl(): ?string
+    {
+        return $this->avatar ? route('avatar', ['user' => $this->uid, 'v' => substr($this->avatar, 0, 8)]) : null;
     }
 
     public function initials(): string

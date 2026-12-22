@@ -2,12 +2,14 @@
 
 @section('title', 'Activate your account')
 
-@section('content')
+@section('intro')
     <div class="secure-badge secure-badge--ok" aria-hidden="true"><i class="ri-user-follow-line"></i></div>
 
-    <h1 class="secure-title text-center">Welcome, {{ \Illuminate\Support\Str::of($user->name)->before(' ') }}</h1>
-    <p class="secure-subtitle text-center">Choose a password to activate your account.</p>
+    <h1 class="secure-title">Welcome, {{ \Illuminate\Support\Str::of($user->name)->before(' ') }}</h1>
+    <p class="secure-subtitle">Choose a password to activate your account.</p>
+@endsection
 
+@section('content')
     <dl class="secure-facts">
         <div><dt>Name</dt><dd>{{ $user->name }}</dd></div>
         <div><dt>Username</dt><dd><strong>{{ $user->username }}</strong></dd></div>
@@ -36,6 +38,6 @@
 
     <p class="secure-note">
         <i class="ri-time-line"></i> This link works once and expires {{ $expires->diffForHumans() }}.
-        After this, you'll sign in with your password and a WhatsApp code.
+        After this, you'll sign in with your password and a code.
     </p>
 @endsection

@@ -3,18 +3,20 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Permission;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\Auth\AuthLogger;
 use App\Support\Access;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
 
 class RoleController extends Controller implements HasMiddleware
 {
@@ -25,18 +27,52 @@ class RoleController extends Controller implements HasMiddleware
         return [
             new Middleware('permission:roles.view', only: ['index']),
             new Middleware('permission:roles.create', only: ['create', 'store']),
-            new Middleware('permission:roles.update', only: ['edit', 'update']),
+            new Middleware('permission:roles.update', only: ['edit', 'update', 'editMatrix', 'updateMatrix']),
             new Middleware('permission:roles.delete', only: ['destroy']),
         ];
     }
 
     public function index(): View
     {
-        return view('admin.roles.index', [
-            'roles' => Role::withCount(['permissions', 'users'])->orderBy('name')->get(),
-            'totalPermissions' => Permission::count(),
-            'superAdmin' => config('access.super_admin'),
+        return view('admin.roles.index', $this->matrixData());
+    }
+
+    /** The matrix with tick boxes: change every role at once. */
+    public function editMatrix(Request $request): View
+    {
+        return view('admin.roles.matrix', $this->matrixData() + ['grantable' => $this->grantable($request->user())]);
+    }
+
+    public function updateMatrix(Request $request): RedirectResponse
+    {
+        $grantable = $this->grantable($request->user());
+
+        // "complete" is the form's last field: without it part of the form was lost and saving would remove permissions.
+        $data = $request->validate([
+            'roles' => ['required', 'array'],
+            'roles.*' => ['string'],
+            'matrix' => ['array'],
+            'matrix.*' => ['array'],
+            'matrix.*.*' => ['string', Rule::in($grantable->all())],
+            'complete' => ['required'],
+        ], [
+            'matrix.*.*.in' => 'You can only change permissions you have yourself.',
+            'complete.required' => 'The form did not arrive completely, so nothing was saved. Try again.',
         ]);
+
+        $changed = 0;
+
+        DB::transaction(function () use ($data, $request, $grantable, &$changed) {
+            foreach (Role::with('permissions')->whereIn('uid', $data['roles'])->get() as $role) {
+                if (! $this->isLocked($request, $role)) {
+                    $changed += (int) $this->setPermissions($request, $role, $data['matrix'][$role->uid] ?? [], $grantable);
+                }
+            }
+        });
+
+        return redirect()->route('admin.roles.index')->with('success', $changed
+            ? "Permissions updated for {$changed} ".str('role')->plural($changed).'.'
+            : 'Nothing was changed.');
     }
 
     public function create(Request $request): View
@@ -57,8 +93,8 @@ class RoleController extends Controller implements HasMiddleware
 
     public function edit(Request $request, Role $role): View|RedirectResponse
     {
-        if ($this->isLocked($role)) {
-            return redirect()->route('admin.roles.index')->with('warning', "The {$role->name} role always has every permission and can't be edited.");
+        if ($this->isLocked($request, $role)) {
+            return redirect()->route('admin.roles.index')->with('warning', "Only a Developer or Super Admin can change the {$role->name} role.");
         }
 
         return $this->form($request, $role);
@@ -66,34 +102,29 @@ class RoleController extends Controller implements HasMiddleware
 
     public function update(Request $request, Role $role): RedirectResponse
     {
-        if ($this->isLocked($role)) {
-            return redirect()->route('admin.roles.index')->with('warning', "The {$role->name} role can't be edited.");
+        if ($this->isLocked($request, $role)) {
+            return redirect()->route('admin.roles.index')->with('warning', "Only a Developer or Super Admin can change the {$role->name} role.");
         }
 
         $data = $this->validated($request, $role);
 
-        // Permissions the editor may not touch stay exactly as they were.
-        $grantable = $this->grantable($request->user());
-        $kept = $role->permissions->pluck('name')->reject(fn ($p) => $grantable->contains($p));
-        $final = $kept->merge($data['permissions'])->unique()->values()->all();
+        $renamed = ! Access::isBuiltIn($role->name) && $role->name !== $data['name'];
 
-        $before = $role->permissions->pluck('name')->sort()->values()->all();
-        $role->update(['name' => $data['name']]);
-        $role->syncPermissions($final);
+        if ($renamed) {
+            $role->update(['name' => $data['name']]);
+        }
 
-        $this->log->record('role.updated', $request->user(), [
-            'role' => $role->name,
-            'added' => array_values(array_diff($final, $before)),
-            'removed' => array_values(array_diff($before, $final)),
-        ]);
+        if (! $this->setPermissions($request, $role, $data['permissions'], $this->grantable($request->user())) && $renamed) {
+            $this->log->record('role.updated', $request->user(), ['role' => $role->name, 'added' => [], 'removed' => []]);
+        }
 
         return redirect()->route('admin.roles.index')->with('success', "Role {$role->name} updated.");
     }
 
     public function destroy(Request $request, Role $role): RedirectResponse
     {
-        if ($this->isLocked($role)) {
-            return redirect()->route('admin.roles.index')->with('warning', "The {$role->name} role can't be deleted.");
+        if (Access::isBuiltIn($role->name)) {
+            return redirect()->route('admin.roles.index')->with('warning', "{$role->name} is a built-in role and can't be deleted.");
         }
 
         if (($users = $role->users()->count()) > 0) {
@@ -105,6 +136,35 @@ class RoleController extends Controller implements HasMiddleware
         $this->log->record('role.deleted', $request->user(), ['role' => $role->name]);
 
         return redirect()->route('admin.roles.index')->with('success', "Role {$role->name} deleted.");
+    }
+
+    private function matrixData(): array
+    {
+        $permissions = Permission::orderBy('name')->get();
+
+        return [
+            'roles' => Access::sortRoles(Role::with('permissions:id,name')->withCount('users')->get()),
+            'sections' => Access::matrix($permissions),
+        ];
+    }
+
+    /** Saves a role's permissions. Those the editor may not touch stay as they were, and a top role keeps the ones it always has. Returns whether anything changed. */
+    private function setPermissions(Request $request, Role $role, array $wanted, Collection $grantable): bool
+    {
+        $before = $role->permissions->pluck('name')->all();
+        $kept = array_diff($before, $grantable->all());
+        $final = array_values(array_unique([...$kept, ...$wanted, ...(Access::isTop($role) ? config('access.always') : [])]));
+        $added = array_values(array_diff($final, $before));
+        $removed = array_values(array_diff($before, $final));
+
+        if (! $added && ! $removed) {
+            return false;
+        }
+
+        $role->syncPermissions($final);
+        $this->log->record('role.updated', $request->user(), ['role' => $role->name, 'added' => $added, 'removed' => $removed]);
+
+        return true;
     }
 
     private function form(Request $request, Role $role): View
@@ -119,34 +179,39 @@ class RoleController extends Controller implements HasMiddleware
 
     private function validated(Request $request, ?Role $role = null): array
     {
-        $request->merge(['name' => preg_replace('/\s+/', ' ', trim((string) $request->input('name')))]);
+        $fixed = $role && Access::isBuiltIn($role->name);
+        $request->merge(['name' => $fixed ? $role->name : preg_replace('/\s+/', ' ', trim((string) $request->input('name')))]);
         $grantable = $this->grantable($request->user());
 
         return $request->validate([
             'name' => [
                 'required', 'string', 'min:2', 'max:60', "regex:/^[\pL\pN][\pL\pN .&_-]*$/u",
-                Rule::notIn([config('access.super_admin')]),
+                function (string $attribute, mixed $value, Closure $fail) use ($fixed) {
+                    if (! $fixed && in_array(mb_strtolower($value), array_map('mb_strtolower', array_keys(config('access.roles'))), true)) {
+                        $fail('This name is reserved for a built-in role.');
+                    }
+                },
                 Rule::unique('roles', 'name')->where('guard_name', 'web')->ignore($role?->id),
             ],
             'permissions' => ['array'],
             'permissions.*' => ['string', Rule::in($grantable->all())],
         ], [
             'name.regex' => 'Use letters, numbers, spaces, dots, dashes, & or underscores.',
-            'name.not_in' => 'This name is reserved.',
             'permissions.*.in' => 'You can only grant permissions you have yourself.',
         ]) + ['permissions' => []];
     }
 
-    /** A Super Admin may grant anything; everyone else only what they hold themselves. */
+    /** A top role may grant anything; everyone else only what they hold themselves. */
     private function grantable(User $user): Collection
     {
-        return $user->hasRole(config('access.super_admin'))
+        return $user->hasTopRole()
             ? Permission::pluck('name')
             : $user->getAllPermissions()->pluck('name');
     }
 
-    private function isLocked(Role $role): bool
+    /** Developer and Super Admin are changed only by someone who is one of them. */
+    private function isLocked(Request $request, Role $role): bool
     {
-        return $role->name === config('access.super_admin');
+        return Access::isTop($role) && ! $request->user()->hasTopRole();
     }
 }

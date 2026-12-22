@@ -4,7 +4,7 @@
 @section('subtitle', $role->exists ? $role->name : 'Name the role and choose what it can do.')
 
 @section('actions')
-    <a href="{{ route('admin.roles.index') }}" class="btn btn-outline"><i class="ri-arrow-left-line"></i> Back to roles</a>
+    <a href="{{ route('admin.roles.index') }}" class="btn btn-outline"><i class="ri-arrow-left-line"></i> All roles</a>
 @endsection
 
 @section('content')
@@ -19,8 +19,9 @@
                         <div class="col-md-6">
                             <label for="name" class="form-label">Role name <span class="text-danger">*</span></label>
                             <input type="text" id="name" name="name" maxlength="60" required @unless ($role->exists) autofocus @endunless
-                                class="form-control @error('name') is-invalid @enderror" value="{{ old('name', $role->name) }}" placeholder="e.g. Branch Manager">
+                                class="form-control @error('name') is-invalid @enderror" value="{{ old('name', $role->name) }}" @readonly(\App\Support\Access::isBuiltIn($role->name)) placeholder="e.g. Branch Manager">
                             @error('name') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                            @if (\App\Support\Access::isBuiltIn($role->name)) <div class="form-text">Built-in role, so its name can't be changed.</div> @endif
                         </div>
                     </div>
                 </div>
@@ -29,7 +30,7 @@
                     <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-3">
                         <div>
                             <h2 class="form-section__title mb-1">Permissions</h2>
-                            <p class="text-muted mb-0" style="font-size:13px">Tick what people with this role can do.</p>
+                            <p class="text-muted mb-0" style="font-size:12.5px">Tick what people with this role can do.</p>
                         </div>
                         <button type="button" class="btn btn-outline btn-sm" data-check-all="all"><i class="ri-checkbox-multiple-line"></i> Select all</button>
                     </div>
@@ -48,10 +49,13 @@
                                     </div>
                                     <div class="perm-card__body">
                                         @foreach ($permissions as $permission)
-                                            @php $locked = ! $grantable->contains($permission->name); @endphp
-                                            <label class="perm-check {{ $locked ? 'is-locked' : '' }}" @if ($locked) title="You don't have this permission, so you can't change it." @endif>
+                                            @php
+                                                $fixed = \App\Support\Access::isFixed($role, $permission->name);
+                                                $locked = $fixed || ! $grantable->contains($permission->name);
+                                            @endphp
+                                            <label class="perm-check {{ $locked ? 'is-locked' : '' }}" @if ($locked) title="{{ $fixed ? 'Always on for this role, so nobody is locked out.' : "You don't have this permission, so you can't change it." }}" @endif>
                                                 <input type="checkbox" class="form-check-input" name="permissions[]" value="{{ $permission->name }}"
-                                                    data-check-group="{{ $module }}" @checked(in_array($permission->name, $selected, true)) @disabled($locked)>
+                                                    data-check-group="{{ $module }}" @checked($fixed || in_array($permission->name, $selected, true)) @disabled($locked)>
                                                 <span>{{ \Illuminate\Support\Str::headline(\App\Support\Access::action($permission->name)) }}</span>
                                                 <small>{{ $permission->name }}</small>
                                             </label>

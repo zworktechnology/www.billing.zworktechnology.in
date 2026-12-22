@@ -3,6 +3,12 @@
 @section('title', 'Permissions')
 @section('subtitle', 'Every action a role can be allowed to do, grouped by module.')
 
+@section('actions')
+    @can('roles.view')
+        <a href="{{ route('admin.roles.index') }}" class="btn btn-outline"><i class="ri-arrow-left-line"></i> Roles &amp; permissions</a>
+    @endcan
+@endsection
+
 @section('content')
     <div class="row g-4">
         <div class="col-xl-8 order-2 order-xl-1">
@@ -35,7 +41,7 @@
                                                     @csrf
                                                     @method('DELETE')
                                                     <button type="submit" class="icon-btn-sm icon-btn-sm--danger" aria-label="Delete {{ $permission->name }}"
-                                                        data-confirm="Delete {{ $permission->name }}? It will be removed from {{ $permission->roles_count }} {{ \Illuminate\Support\Str::plural('role', $permission->roles_count) }}."><i class="ri-delete-bin-line"></i></button>
+                                                        data-confirm="Delete {{ $permission->name }}?" data-confirm-note="It will be removed from {{ $permission->roles_count }} {{ \Illuminate\Support\Str::plural('role', $permission->roles_count) }}." data-confirm-yes="Delete permission"><i class="ri-delete-bin-line"></i></button>
                                                 </form>
                                             @endcan
                                         @endif
@@ -90,7 +96,7 @@
                 <div class="panel__body">
                     <ul class="pw-tips">
                         <li><i class="ri-lock-line"></i><span>Built-in permissions protect the panel's own pages and can't be deleted.</span></li>
-                        <li><i class="ri-shield-star-line"></i><span>The <strong>{{ config('access.super_admin') }}</strong> role always has every permission.</span></li>
+                        <li><i class="ri-shield-star-line"></i><span>Only a <strong>{{ implode(' or ', \App\Support\Access::topRoles()) }}</strong> can change what those two roles can do.</span></li>
                         <li><i class="ri-shield-user-line"></i><span>Give permissions to people through <a href="{{ route('admin.roles.index') }}">roles</a>.</span></li>
                     </ul>
                 </div>

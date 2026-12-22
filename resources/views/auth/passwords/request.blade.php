@@ -2,12 +2,14 @@
 
 @section('title', 'Forgot password')
 
-@section('content')
+@section('intro')
     <a href="{{ route('login') }}" class="secure-back"><i class="ri-arrow-left-line"></i> Back to sign in</a>
 
     <h1 class="secure-title">Forgot your password?</h1>
     <p class="secure-subtitle">Enter your username, email or registered mobile number. We'll send a reset code to your WhatsApp.</p>
+@endsection
 
+@section('content')
     <form method="POST" action="{{ route('password.send') }}" class="secure-form" data-submit-once novalidate>
         @csrf
 

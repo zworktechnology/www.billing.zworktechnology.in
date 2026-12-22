@@ -12,7 +12,7 @@
 @endphp
 
 @section('content')
-    <form method="POST" action="{{ $branch->exists ? route('admin.branches.update', $branch) : route('admin.branches.store') }}" data-submit-once novalidate>
+    <form method="POST" action="{{ $branch->exists ? route('admin.branches.update', $branch) : route('admin.branches.store') }}" enctype="multipart/form-data" data-submit-once novalidate>
         @csrf
         @if ($branch->exists) @method('PUT') @endif
 
@@ -33,13 +33,19 @@
                                 class="form-control text-uppercase @error('code') is-invalid @enderror" value="{{ $field('code') }}" placeholder="e.g. CHN-HO">
                             @error('code') <div class="invalid-feedback">{{ $message }}</div> @else <div class="form-text">Short unique code.</div> @enderror
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-4">
+                            <label for="gstin" class="form-label">GSTIN</label>
+                            <input type="text" id="gstin" name="gstin" maxlength="20" autocapitalize="characters" spellcheck="false" autocomplete="off"
+                                class="form-control text-uppercase @error('gstin') is-invalid @enderror" value="{{ $field('gstin') }}">
+                            @error('gstin') <div class="invalid-feedback">{{ $message }}</div> @else <div class="form-text">Leave blank if this branch isn't registered for GST.</div> @enderror
+                        </div>
+                        <div class="col-md-4">
                             <label for="email" class="form-label">Email</label>
                             <input type="email" id="email" name="email" maxlength="255" autocomplete="off"
                                 class="form-control @error('email') is-invalid @enderror" value="{{ $field('email') }}">
                             @error('email') <div class="invalid-feedback">{{ $message }}</div> @enderror
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <label for="phone" class="form-label">Phone</label>
                             <input type="tel" id="phone" name="phone" maxlength="15" autocomplete="off"
                                 class="form-control @error('phone') is-invalid @enderror" value="{{ $field('phone') }}">
@@ -79,6 +85,23 @@
                 </div>
 
                 <div class="form-section">
+                    <h2 class="form-section__title">Signature and stamp</h2>
+                    @if ($picture = app(\App\Services\Signatures::class)->dataUri($branch->signature))
+                        <img src="{{ $picture }}" alt="Current signature" class="sign-preview">
+                        <label class="form-check mb-3"><input type="checkbox" class="form-check-input" name="remove_signature" value="1"> <span class="form-check-label">Remove this picture</span></label>
+                    @endif
+                    <label for="signature" class="form-label">{{ $picture ? 'Replace picture' : 'Picture' }}</label>
+                    <input type="file" id="signature" name="signature" accept="image/jpeg,image/png,image/webp" class="form-control @error('signature') is-invalid @enderror">
+                    @error('signature') <div class="invalid-feedback">{{ $message }}</div> @else <div class="form-text">Printed at the end of this branch's invoices. Use one picture with the signature and stamp, cropped close, on a white or clear background.</div> @enderror
+                </div>
+
+                <div class="form-section">
+                    <h2 class="form-section__title">Settings</h2>
+                    <input type="hidden" name="files_gst" value="0">
+                    <label class="switch form-switch p-0 mb-3">
+                        <input type="checkbox" class="form-check-input ms-0" name="files_gst" value="1" role="switch" @checked($field('files_gst'))>
+                        <span><strong>Files GST returns</strong><span>When off, this branch's financial years have no GST returns. Years that have ended don't change.</span></span>
+                    </label>
                     <input type="hidden" name="is_active" value="0">
                     <label class="switch form-switch p-0">
                         <input type="checkbox" class="form-check-input ms-0" name="is_active" value="1" role="switch" @checked($field('is_active'))>

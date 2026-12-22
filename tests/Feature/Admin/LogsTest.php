@@ -74,7 +74,7 @@ class LogsTest extends AdminTestCase
         ]));
 
         try {
-            $admin = $this->superAdmin();
+            $admin = $this->developer();
             $name = basename($file);
 
             $this->actingAs($admin)->get('/admin/logs/application?file='.$name)->assertOk()

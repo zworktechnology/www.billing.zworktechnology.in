@@ -29,6 +29,12 @@ class PendingStep
         return new self($s, 'auth.pending_contact');
     }
 
+    /** Authenticator app: QR code shown, waiting for the first code from the app. */
+    public static function authenticatorSetup(Session $s): self
+    {
+        return new self($s, 'auth.pending_authenticator');
+    }
+
     public function start(?User $user, array $data = []): void
     {
         $this->session->put($this->key, $data + [

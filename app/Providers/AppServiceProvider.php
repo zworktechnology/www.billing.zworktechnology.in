@@ -2,14 +2,17 @@
 
 namespace App\Providers;
 
+use App\Models\NonTaxInvoice;
+use App\Models\Proforma;
+use App\Models\TaxInvoice;
 use App\Services\CurrentBranch;
 use App\Services\WhatsApp\LogOtpSender;
 use App\Services\WhatsApp\MetaCloudOtpSender;
 use App\Services\WhatsApp\OtpSender;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -38,15 +41,17 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        // The Super Admin role passes every permission check.
-        Gate::before(fn ($user) => method_exists($user, 'hasRole') && $user->hasRole(config('access.super_admin')) ? true : null);
-
         Password::defaults(function () {
             $rule = Password::min(10)->max(128)->letters()->mixedCase()->numbers()->symbols();
 
             // Have I Been Pwned check (k-anonymity, only a hash prefix leaves the server).
             return $this->app->isProduction() ? $rule->uncompromised() : $rule;
         });
+
+        // The invoice pages share one controller, which can't name the model it wants.
+        Route::model('proforma', Proforma::class);
+        Route::model('tax_invoice', TaxInvoice::class);
+        Route::model('non_tax_invoice', NonTaxInvoice::class);
 
         $this->configureRateLimiting();
     }

@@ -4,7 +4,7 @@
 @section('subtitle', 'Keep your password strong and see how your account is protected.')
 
 @push('styles')
-    <link href="{{ asset('assets/css/auth.css') }}?v=7" rel="stylesheet">
+    <link href="{{ asset('assets/css/auth.css') }}?v=14" rel="stylesheet">
 @endpush
 @push('scripts')
     <script src="{{ asset('assets/js/auth.js') }}?v=6" defer></script>
@@ -16,6 +16,8 @@
 @endphp
 
 @section('content')
+    @include('account.partials.two-factor')
+
     <div class="row g-4">
         <div class="col-xl-7">
             <section class="panel" aria-labelledby="pw-heading">
@@ -49,7 +51,7 @@
                         </div>
                     </div>
                     <div class="panel__foot">
-                        <span><i class="ri-time-line"></i> Last changed {{ $pwAge?->diffForHumans() ?? 'never' }}</span>
+                        <span><i class="ri-time-line"></i> {{ $pwAge ? 'Last changed ' . $pwAge->diffForHumans() : 'Never changed' }}</span>
                         <button type="submit" class="btn btn-primary"><i class="ri-key-2-line"></i> Update password</button>
                     </div>
                 </form>
@@ -77,14 +79,6 @@
                             @else
                                 <span class="chip chip--ok">Good</span>
                             @endif
-                        </li>
-                        <li>
-                            <span class="tone tone--ok" aria-hidden="true"><i class="ri-whatsapp-line"></i></span>
-                            <div class="sec-list__main">
-                                <div class="sec-list__title">Two-step verification</div>
-                                <div class="sec-list__meta">WhatsApp code to {{ $maskedMobile }}</div>
-                            </div>
-                            <span class="chip chip--ok">On</span>
                         </li>
                         <li>
                             <span class="tone tone--info" aria-hidden="true"><i class="ri-device-line"></i></span>

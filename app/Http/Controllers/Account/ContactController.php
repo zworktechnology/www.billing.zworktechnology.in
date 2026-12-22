@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Auth\AuthLogger;
 use App\Services\Auth\PendingStep;
+use App\Services\Auth\TrustedDevices;
 use App\Services\Otp\OtpDeliveryException;
 use App\Services\Otp\OtpService;
 use App\Services\Otp\OtpThrottledException;
@@ -151,13 +152,12 @@ class ContactController extends Controller
             : ['mobile' => $value])->save();
         $pending->clear();
 
-        if ($type === 'mobile') {
-            // Any sign-in code already sent to the old number is now useless.
-            $this->otp->invalidate($user, OtpPurpose::Login);
-            $this->otp->invalidate($user, OtpPurpose::PasswordReset);
-            // A new second factor: every other remembered browser must prove it again.
-            app(\App\Services\Auth\TrustedDevices::class)->forgetAll($user, keepCurrent: true);
-        }
+        // Any code already sent to the old contact is now useless.
+        $this->otp->invalidate($user, OtpPurpose::Login);
+        $this->otp->invalidate($user, OtpPurpose::LoginEmail);
+        $this->otp->invalidate($user, OtpPurpose::PasswordReset);
+        // Both contacts receive sign-in codes: every other remembered browser must prove the new one.
+        app(TrustedDevices::class)->forgetAll($user, keepCurrent: true);
 
         $this->log->record("{$field}.changed", $user, ['from' => self::mask($type, $old), 'to' => self::mask($type, $value)]);
 

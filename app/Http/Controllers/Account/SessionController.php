@@ -48,7 +48,7 @@ class SessionController extends Controller
         $count = $trusted->forgetAll($request->user());
         $this->log->record('trusted_devices.forgotten', $request->user(), ['count' => $count]);
 
-        return back()->with('success', 'Remembered devices cleared. The WhatsApp code will be asked again on every browser.');
+        return back()->with('success', 'Remembered devices cleared. The sign-in code will be asked again on every browser.');
     }
 
     public function destroyOthers(Request $request): RedirectResponse

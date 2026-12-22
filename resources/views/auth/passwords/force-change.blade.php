@@ -2,15 +2,17 @@
 
 @section('title', 'Set your password')
 
-@section('content')
+@section('intro')
     <div class="secure-badge" aria-hidden="true"><i class="ri-key-2-line"></i></div>
 
-    <h1 class="secure-title text-center">Set your own password</h1>
-    <p class="secure-subtitle text-center">
+    <h1 class="secure-title">Set your own password</h1>
+    <p class="secure-subtitle">
         Hi {{ auth()->user()->name }}, your account was created with a temporary password.
         Replace it with one only you know before continuing.
     </p>
+@endsection
 
+@section('content')
     <form method="POST" action="{{ route('account.password.update') }}" class="secure-form" data-submit-once novalidate>
         @csrf
         @method('PUT')
@@ -47,7 +49,7 @@
         </button>
     </form>
 
-    <form method="POST" action="{{ route('logout') }}" class="text-center mt-3">
+    <form method="POST" action="{{ route('logout') }}" class="mt-3">
         @csrf
         <button type="submit" class="secure-link-btn secure-link-btn--muted"><i class="ri-logout-box-r-line"></i> Sign out</button>
     </form>

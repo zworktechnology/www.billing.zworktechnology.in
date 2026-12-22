@@ -18,7 +18,7 @@
             </div>
             <div class="toolbar__filters">
                 <label class="visually-hidden" for="file">Log file</label>
-                <select id="file" name="file" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select id="file" name="file" class="form-select form-select-sm" data-auto-submit>
                     @forelse ($files as $f)
                         <option value="{{ $f['name'] }}" @selected(($file['name'] ?? '') === $f['name'])>
                             {{ $f['name'] }} · {{ \Illuminate\Support\Number::fileSize($f['size'], 1) }}

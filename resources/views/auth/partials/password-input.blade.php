@@ -14,6 +14,7 @@
         <input type="password" id="{{ $id }}" name="{{ $name }}"
             class="secure-input @if ($error) is-invalid @endif"
             autocomplete="{{ $autocomplete }}" maxlength="128" required
+            @if (!empty($placeholder)) placeholder="{{ $placeholder }}" @endif
             @if ($meter) data-strength="{{ $id }}-strength" aria-describedby="{{ $id }}-strength" @endif
             @if ($match) data-match="{{ $match }}" aria-describedby="{{ $id }}-match" @endif
             @if ($error) aria-invalid="true" @endif

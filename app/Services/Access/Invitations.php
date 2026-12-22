@@ -166,7 +166,7 @@ class Invitations
     }
 
     /** Make a username from a name: "Asha K. Raman" -> "asha.k.raman", unique. */
-    public static function suggestUsername(string $name, ?int $ignoreId = null): string
+    public static function suggestUsername(string $name, ?string $ignoreUid = null): string
     {
         $base = Str::of(Str::ascii($name))->lower()->replaceMatches('/[^a-z0-9]+/', '.')->trim('.')->limit(24, '')->trim('.')->toString();
 
@@ -175,15 +175,15 @@ class Invitations
         }
 
         $candidate = $base;
-        for ($i = 2; self::usernameTaken($candidate, $ignoreId); $i++) {
+        for ($i = 2; self::usernameTaken($candidate, $ignoreUid); $i++) {
             $candidate = $base.$i;
         }
 
         return $candidate;
     }
 
-    public static function usernameTaken(string $username, ?int $ignoreId = null): bool
+    public static function usernameTaken(string $username, ?string $ignoreUid = null): bool
     {
-        return User::where('username', $username)->when($ignoreId, fn ($q) => $q->whereKeyNot($ignoreId))->exists();
+        return User::where('username', $username)->when($ignoreUid, fn ($q) => $q->where('uid', '!=', $ignoreUid))->exists();
     }
 }

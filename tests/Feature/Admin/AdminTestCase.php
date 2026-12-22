@@ -2,10 +2,10 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\AccessSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 abstract class AdminTestCase extends TestCase
@@ -21,6 +21,11 @@ abstract class AdminTestCase extends TestCase
     protected function superAdmin(): User
     {
         return User::factory()->create()->assignRole(config('access.super_admin'));
+    }
+
+    protected function developer(): User
+    {
+        return User::factory()->create()->assignRole('Developer');
     }
 
     /** A user whose only role holds exactly these permissions. */

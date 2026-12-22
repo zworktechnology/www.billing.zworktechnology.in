@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Branch;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 
 /**
@@ -20,7 +22,7 @@ class CurrentBranch
     /** Branches the user may switch to. */
     public function available(User $user): Collection
     {
-        return Branch::where('is_active', true)->orderBy('name')->get(['id', 'name', 'code', 'city']);
+        return Branch::where('is_active', true)->orderBy('name')->get(['id', 'uid', 'name', 'code', 'city']);
     }
 
     public function get(User $user): ?Branch
@@ -43,5 +45,20 @@ class CurrentBranch
         $user->forceFill(['current_branch_id' => $branch->id])->save();
         $this->resolved = $branch;
         $this->done = true;
+    }
+
+    /**
+     * Whether a list shows every branch: when asked for, or when this branch has nothing in it but
+     * another one has. Otherwise records of another branch would look lost.
+     *
+     * @param  class-string<Model>  $model
+     */
+    public function listsAll(Request $request, ?Branch $branch, string $model): bool
+    {
+        return match ($request->query('branch')) {
+            'all' => true,
+            'this' => false,
+            default => $branch !== null && $model::query()->where('branch_id', $branch->id)->doesntExist() && $model::query()->exists(),
+        };
     }
 }

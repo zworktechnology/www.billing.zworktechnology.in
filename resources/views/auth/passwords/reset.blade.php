@@ -2,12 +2,14 @@
 
 @section('title', 'Choose a new password')
 
-@section('content')
+@section('intro')
     <div class="secure-badge secure-badge--ok" aria-hidden="true"><i class="ri-shield-check-line"></i></div>
 
-    <h1 class="secure-title text-center">Choose a new password</h1>
-    <p class="secure-subtitle text-center">Code verified. Saving a new password signs you out on every device.</p>
+    <h1 class="secure-title">Choose a new password</h1>
+    <p class="secure-subtitle">Code verified. Saving a new password signs you out on every device.</p>
+@endsection
 
+@section('content')
     <form method="POST" action="{{ route('password.update') }}" class="secure-form" data-submit-once novalidate>
         @csrf
 
@@ -35,7 +37,7 @@
         </button>
     </form>
 
-    <form method="POST" action="{{ route('password.cancel') }}" class="text-center mt-3">
+    <form method="POST" action="{{ route('password.cancel') }}" class="mt-3">
         @csrf
         <button type="submit" class="secure-link-btn secure-link-btn--muted">Cancel</button>
     </form>
