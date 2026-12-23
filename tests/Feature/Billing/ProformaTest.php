@@ -11,7 +11,9 @@ use App\Models\Role;
 use App\Models\User;
 use App\Support\AmountInWords;
 use App\Support\InvoiceMath;
+use Illuminate\Encryption\Encrypter;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Tests\Feature\Admin\AdminTestCase;
 
 class ProformaTest extends AdminTestCase
@@ -295,5 +297,32 @@ class ProformaTest extends AdminTestCase
         $this->assertSame('Fifteen Thousand Six Hundred Thirty Three', AmountInWords::of(15633));
         $this->assertSame('Twelve Crore Thirty Four Lakh Fifty Six Thousand Seven Hundred Eighty Nine', AmountInWords::of(123456789));
         $this->assertSame('One Lakh', AmountInWords::of(100000));
+    }
+
+    public function test_values_locked_with_a_lost_key_can_be_repaired(): void
+    {
+        Storage::fake('local');
+        $this->actingAs($this->superAdmin());
+        $bank = $this->bank();
+        $good = $this->customer(['bank_account' => '998877665544']);
+        $this->post('/proformas', $this->input(['bank_account' => $bank->uid]))->assertRedirect();
+        $proforma = Proforma::sole();
+        $old = new Encrypter(random_bytes(32), 'AES-256-CBC');
+        DB::table('bank_accounts')->update(['account_number' => $old->encryptString('123456789012')]);
+        DB::table('proformas')->update(['payment' => $locked = $old->encryptString('{}')]);
+
+        $this->artisan('app:locked-values')->expectsOutputToContain('Nothing was changed')->assertSuccessful();
+        $this->artisan('app:locked-values --repair')->expectsQuestion("Account number of \"{$bank->name}\" (Enter to leave it empty)", '111122223333')
+            ->expectsConfirmation('Replace these locked values now? A copy of them is saved first.', 'no')->assertSuccessful();
+        $this->assertSame($locked, DB::table('proformas')->value('payment'));
+
+        $this->artisan('app:locked-values --repair')->expectsQuestion("Account number of \"{$bank->name}\" (Enter to leave it empty)", '111122223333')
+            ->expectsConfirmation('Replace these locked values now? A copy of them is saved first.', 'yes')->assertSuccessful();
+
+        $this->get("/proformas/{$proforma->uid}")->assertOk()->assertSee('111122223333')->assertSee('zwork@bank');
+        $this->get("/banks/{$bank->uid}")->assertOk();
+        $this->assertSame('998877665544', $good->fresh()->bank_account);
+        $this->assertStringContainsString(substr($locked, 0, 40), Storage::disk('local')->get(Storage::disk('local')->files('backups')[0]));
+        $this->artisan('app:locked-values')->expectsOutputToContain('Nothing is locked.')->assertSuccessful();
     }
 }
