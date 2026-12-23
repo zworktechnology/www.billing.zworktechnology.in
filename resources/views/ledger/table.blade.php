@@ -15,7 +15,7 @@
             <tr>
                 <th scope="col">Date</th>
                 <th scope="col">Details</th>
-                <th scope="col">Number</th>
+                <th scope="col">Invoice number</th>
                 @if ($branches) <th scope="col">Branch</th> @endif
                 <th scope="col" class="num">Billed (Dr)</th>
                 <th scope="col" class="num">Received (Cr)</th>
@@ -33,7 +33,7 @@
             @forelse ($ledger->rows as $row)
                 <tr>
                     <td class="text-nowrap">{{ $row['date']->format('d M Y') }}</td>
-                    <td><span class="cell-title">{{ $row['title'] }}{{ $row['debit'] && $row['document'] ? ' ' . $row['document']->number : '' }}</span> <span class="cell-sub text-break">{{ $row['note'] }}</span></td>
+                    <td><span class="cell-title">{{ $row['title'] }}</span> <span class="cell-sub text-break">{{ $row['note'] }}</span></td>
                     <td class="text-nowrap">@if (! $row['document']) — @elsecan($row['document']::MODULE . '.view') <a href="{{ DocumentLink::to('show', $row['document'], $inside ?? null) }}">{{ $row['document']->number }}</a> @else {{ $row['document']->number }} @endif</td>
                     @if ($branches) <td><span class="code-tag" title="{{ $row['branch']->name }}">{{ $row['branch']->code }}</span></td> @endif
                     <td class="num money">{{ $row['debit'] ? Money::inr($row['debit']) : '' }}</td>

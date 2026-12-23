@@ -97,8 +97,8 @@ class ReportTest extends AdminTestCase
             ->assertSeeInOrder(['Statement of account', '01 Dec 2026 to 31 Dec 2026', 'Asha Traders', 'Opening balance', '₹6,000.00 Dr', $two->number, '₹11,000.00 Dr', $paid->number, '₹1,000.00 Cr'])
             ->assertSee("for {$one->number}, {$two->number}, advance")->assertDontSee('₹999.00')->assertDontSee('₹777.00');
 
-        $this->get("/ledger?customer={$this->customer->uid}")->assertSee('<span class="cell-title">'.$two::LABEL." {$two->number}</span>", false)
-            ->assertSee('<span class="cell-title">Payment received</span>', false);
+        $this->get("/ledger?customer={$this->customer->uid}")->assertSee('Invoice number')
+            ->assertSee('<span class="cell-title">'.$two::LABEL.'</span>', false);
 
         // The same inside the customer's page, with this financial year as the first choice.
         $this->get("/customers/{$this->customer->uid}/ledger")->assertOk()->assertSee('value="2026-04-01"', false)
