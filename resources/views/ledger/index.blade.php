@@ -62,16 +62,19 @@
                             <th scope="col" class="num">Billed (Dr)</th>
                             <th scope="col" class="num">Received (Cr)</th>
                             <th scope="col" class="num">Balance</th>
+                            <th scope="col" class="actions"><span class="visually-hidden">Actions</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach ($rows as $row)
+                            @php($open = route('ledger.index', ['customer' => $row['party']->uid] + $keep))
                             <tr>
-                                <td><a href="{{ route('ledger.index', ['customer' => $row['party']->uid] + $keep) }}" class="cell-title">{{ $row['party']->displayName() }}</a> <span class="cell-sub">{{ implode(' · ', array_filter([$row['party']->code(), $row['party']->city])) }}</span></td>
+                                <td><a href="{{ $open }}" class="cell-title">{{ $row['party']->displayName() }}</a> <span class="cell-sub">{{ implode(' · ', array_filter([$row['party']->code(), $row['party']->city])) }}</span></td>
                                 <td class="num money text-nowrap">{{ $row['opening'] ? Ledger::side($row['opening']) : '—' }}</td>
                                 <td class="num money">{{ $row['debit'] ? Money::inr($row['debit']) : '—' }}</td>
                                 <td class="num money is-plus">{{ $row['credit'] ? Money::inr($row['credit']) : '—' }}</td>
                                 <td class="num text-nowrap"><strong class="money">{{ Ledger::side($row['closing']) }}</strong></td>
+                                <td class="actions"><a href="{{ $open }}" class="icon-btn-sm" title="Statement" aria-label="Statement of {{ $row['party']->displayName() }}"><i class="ri-eye-line"></i></a></td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -82,6 +85,7 @@
                             <td class="num money">{{ Money::inr($total['debit']) }}</td>
                             <td class="num money">{{ Money::inr($total['credit']) }}</td>
                             <td class="num money text-nowrap">{{ Ledger::side($total['closing']) }}</td>
+                            <td></td>
                         </tr>
                     </tfoot>
                 </table>

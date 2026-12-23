@@ -14,7 +14,6 @@
     $overdue = round($ageing->due() - $totals['current'], 2);
     $keep = array_filter(['branch' => $branch?->uid, 'date' => $date->isToday() ? null : $date->format('Y-m-d')]);
     $link = fn (array $change = []) => route('ageing.index', $change + $keep);
-    $mayOpenLedger = auth()->user()->can('reports.ledger');
     $rows = $party ? $ageing->bills : $ageing->customers();
     $waiting = fn (int $days) => $days > 0 ? $days . ' ' . Str::plural('day', $days) : 'Not due yet';
     $orDash = fn (float $n) => $n ? Money::inr($n) : '—';
@@ -110,7 +109,7 @@
                             @foreach (Ageing::BUCKETS as [$label]) <th scope="col" class="num">{{ $label }}</th> @endforeach
                             <th scope="col" class="num">To receive</th>
                             <th scope="col" class="num">Advance</th>
-                            @if ($mayOpenLedger) <th scope="col" class="actions"><span class="visually-hidden">Actions</span></th> @endif
+                            <th scope="col" class="actions"><span class="visually-hidden">Actions</span></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -120,7 +119,7 @@
                                 @foreach ($row['buckets'] as $key => $sum) <td @class(['num', 'money', 'is-minus' => $sum && $key === 'older'])>{{ $sum ? Money::inr($sum) : '—' }}</td> @endforeach
                                 <td class="num"><strong class="money">{{ Money::inr($row['due']) }}</strong></td>
                                 <td class="num money">{{ $row['advance'] ? Money::inr($row['advance']) : '—' }}</td>
-                                @if ($mayOpenLedger) <td class="actions"><a href="{{ route('ledger.index', array_filter(['customer' => $row['party']->uid, 'branch' => $branch?->uid]) + ['period' => 'all']) }}" class="icon-btn-sm" title="Ledger" aria-label="Ledger of {{ $row['party']->displayName() }}"><i class="ri-book-2-line"></i></a></td> @endif
+                                <td class="actions"><a href="{{ $link(['customer' => $row['party']->uid]) }}" class="icon-btn-sm" title="Unpaid invoices" aria-label="Unpaid invoices of {{ $row['party']->displayName() }}"><i class="ri-eye-line"></i></a></td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -130,7 +129,7 @@
                             @foreach ($totals as $sum) <td class="num money">{{ Money::inr($sum) }}</td> @endforeach
                             <td class="num money">{{ Money::inr($ageing->due()) }}</td>
                             <td class="num money">{{ Money::inr($ageing->advance()) }}</td>
-                            @if ($mayOpenLedger) <td></td> @endif
+                            <td></td>
                         </tr>
                     </tfoot>
                 </table>

@@ -91,7 +91,8 @@ class ReportTest extends AdminTestCase
 
         // The menu: choose the customer and dates, get the ledger book.
         $this->get('/ledger?from=2026-12-01&to=2026-12-31')->assertOk()
-            ->assertSeeInOrder(['Asha Traders', '₹6,000.00 Dr', '₹5,000.00', '₹12,000.00', '₹1,000.00 Cr', 'Total of 1 customer'])->assertSee('data-print=', false);
+            ->assertSeeInOrder(['Asha Traders', '₹6,000.00 Dr', '₹5,000.00', '₹12,000.00', '₹1,000.00 Cr', 'Statement of Asha Traders', 'Total of 1 customer'])->assertSee('data-print=', false)
+            ->assertSee('href="'.e(route('ledger.index', ['customer' => $this->customer->uid, 'period' => 'dates', 'from' => '2026-12-01', 'to' => '2026-12-31'])).'" class="icon-btn-sm"', false);
         $this->get("/ledger?customer={$this->customer->uid}&from=2026-12-01&to=2026-12-31")->assertOk()
             ->assertSeeInOrder(['Statement of account', '01 Dec 2026 to 31 Dec 2026', 'Asha Traders', 'Opening balance', '₹6,000.00 Dr', $two->number, '₹11,000.00 Dr', $paid->number, '₹1,000.00 Cr'])
             ->assertSee("for {$one->number}, {$two->number}, advance")->assertDontSee('₹999.00')->assertDontSee('₹777.00');
@@ -159,7 +160,8 @@ class ReportTest extends AdminTestCase
         $this->assertSame(['current' => 0.0, 'd30' => 7000.0, 'd60' => 0.0, 'd90' => 10000.0, 'older' => 0.0], $november->totals());
         $this->assertSame(0.0, $november->advance());
 
-        $this->get('/ageing')->assertOk()->assertSeeInOrder(['To receive', '₹18,000.00', 'Overdue', '₹13,000.00', 'Asha Traders', '3 unpaid invoices', 'Bala Stores', 'Only an advance']);
+        $this->get('/ageing')->assertOk()->assertSeeInOrder(['To receive', '₹18,000.00', 'Overdue', '₹13,000.00', 'Asha Traders', '3 unpaid invoices', 'Bala Stores', 'Only an advance'])
+            ->assertSee('href="'.route('ageing.index', ['customer' => $asha->uid]).'" class="icon-btn-sm"', false)->assertDontSee('/ledger?customer=');
         $this->get("/ageing?customer={$asha->uid}")->assertOk()->assertSeeInOrder([$old->number, '112 days', '₹6,000.00', $later->number, 'Not due yet']);
         $this->get('/ageing?date=2026-01-01')->assertOk()->assertSee('Nothing to receive');
         $this->get('/ageing?date=wrong&customer=nobody')->assertOk()->assertSee('Asha Traders');
