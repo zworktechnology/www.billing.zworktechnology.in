@@ -71,9 +71,10 @@ final class Dashboard
 
         if ($this->types) {
             $open = $this->bills()->open();
+            $old = Party::oldBalances($this->branch);
             $figures['due'] = [
-                'label' => 'To receive', 'value' => Bill::outstanding(clone $open), 'url' => $this->user->can('reports.ageing') ? $this->report('ageing.index') : $this->billsUrl($all),
-                'note' => self::count($open->count(), 'unpaid invoice').' today',
+                'label' => 'To receive', 'value' => round(Bill::outstanding(clone $open) + $old, 2), 'url' => $this->user->can('reports.ageing') ? $this->report('ageing.index') : $this->billsUrl($all),
+                'note' => self::count($open->count(), 'unpaid invoice').' today'.($old > 0 ? ', old balance '.Money::inr($old) : ''),
             ];
         }
 

@@ -14,10 +14,10 @@
             'Invoiced' => [\App\Support\Money::inr($money['invoiced']), $money['invoiced'] ? 'Tax and non tax invoices' : 'No invoices yet'],
             'Received' => [\App\Support\Money::inr($money['received']), match (true) {
                 $money['advance'] > 0 => \App\Support\Money::inr($money['advance']) . ' of it is advance',
-                $money['received'] > 0 => 'All used for invoices',
+                $money['received'] > 0 => 'All used',
                 default => 'No payments yet',
             }],
-            'Balance due' => [\App\Support\Money::inr($money['balance']), $money['unpaid'] ? $money['unpaid'] . ' unpaid ' . \Illuminate\Support\Str::plural('invoice', $money['unpaid']) : 'Nothing due'],
+            'Balance due' => [\App\Support\Money::inr($money['balance']), implode(', ', array_filter([$money['unpaid'] ? $money['unpaid'] . ' unpaid ' . \Illuminate\Support\Str::plural('invoice', $money['unpaid']) : null, $money['old'] > 0 ? 'old balance ' . \App\Support\Money::inr($money['old']) : null])) ?: 'Nothing due'],
         ];
     $figures += $isVendor
         ? ['Payment terms' => [$terms, $party->tds_percent !== null ? 'TDS ' . (float) $party->tds_percent . '%' : 'No TDS']]

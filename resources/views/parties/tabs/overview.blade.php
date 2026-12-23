@@ -19,6 +19,7 @@
         'Payment' => [
             'Payment terms' => $terms,
             'Credit limit' => $isVendor ? null : ($party->credit_limit !== null ? \App\Support\Money::inr($party->credit_limit) : 'No limit'),
+            'Old balance' => $party->old_balance !== null ? \App\Support\Money::inr($party->old_balance) . ' on ' . $party->old_balance_date->format('d M Y') . ($money['old'] > 0 ? ', ' . \App\Support\Money::inr($money['old']) . ' still to pay' : ', paid') : null,
             'TDS rate' => $party->tds_percent !== null ? (float) $party->tds_percent . '%' : null,
             'Account holder' => $party->bank_holder,
             'Bank' => $party->bank_name,

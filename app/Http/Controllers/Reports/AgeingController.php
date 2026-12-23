@@ -38,7 +38,7 @@ class AgeingController extends Controller implements HasMiddleware
             'ageing' => new Ageing($date, $branch, $party),
             'seller' => $sender ? Letterhead::seller($sender, false) : null,
             'customers' => Party::withTrashed()->where('type', 'customer')
-                ->where(fn ($q) => $q->whereIn('id', Bill::query()->select('party_id'))->orWhere('id', $party?->id))
+                ->where(fn ($q) => $q->whereIn('id', Bill::query()->select('party_id'))->orWhereNotNull('old_balance')->orWhere('id', $party?->id))
                 ->orderByRaw('coalesce(company_name, name)')->get(['id', 'uid', 'type', 'number', 'name', 'company_name', 'mobile', 'city']),
             'branches' => Branch::orderBy('name')->get(['id', 'uid', 'name']),
         ]);

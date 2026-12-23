@@ -46,6 +46,14 @@
 
     refresh();
 
+    /* With one branch ticked, the old balance is owed to that one. */
+    var owedTo = form.querySelector('[data-many-branches]');
+    if (owedTo) {
+        var countBranches = function () { owedTo.classList.toggle('d-none', form.querySelectorAll('input[name="branches[]"]:checked').length < 2); };
+        form.addEventListener('change', countBranches);
+        countBranches();
+    }
+
     /* After a failed save, go straight to the first problem. */
     var bad = form.querySelector('.is-invalid');
     if (bad) bad.focus();

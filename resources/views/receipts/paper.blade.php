@@ -4,7 +4,7 @@
     [$seller, $buyer] = [$receipt->seller, $receipt->buyer];
     $signature = app(\App\Services\Signatures::class)->dataUri($seller['signature'] ?? null);
     $parts = $receipt->allocations;
-    $gst = $parts->contains(fn ($part) => $part->invoice->with_tax);
+    $gst = $parts->contains(fn ($part) => $part->invoice?->with_tax);
     $facts = array_filter([
         'Receipt number' => $receipt->number,
         'Date' => $receipt->receipt_date->format('d M Y'),
@@ -52,9 +52,9 @@
             @foreach ($parts as $part)
                 <tr>
                     <td>{{ $loop->iteration }}</td>
-                    <td class="is-text">{{ $part->invoice->number }}</td>
-                    <td>{{ $part->invoice->invoice_date->format('d M Y') }}</td>
-                    <td class="is-num">{{ $rs($part->invoice->net) }}</td>
+                    <td class="is-text">{{ $part->label() }}</td>
+                    <td>{{ ($part->invoice?->invoice_date ?? $receipt->party->old_balance_date)?->format('d M Y') ?? '—' }}</td>
+                    <td class="is-num">{{ ($sum = $part->invoice?->net ?? $receipt->party->old_balance) !== null ? $rs($sum) : '—' }}</td>
                     <td class="is-num">{{ $rs($part->balance) }}</td>
                     <td class="is-num">{{ $rs($part->amount) }}</td>
                 </tr>

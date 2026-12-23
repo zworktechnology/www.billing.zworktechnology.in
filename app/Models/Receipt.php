@@ -65,10 +65,10 @@ class Receipt extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
-    /** The bills it paid, in the order they were paid. */
+    /** The old balance and the bills it paid, in the order they were paid. */
     public function allocations(): HasMany
     {
-        return $this->hasMany(ReceiptAllocation::class)->orderBy('id');
+        return $this->hasMany(ReceiptAllocation::class)->orderByRaw('invoice_id is not null')->orderBy('id');
     }
 
     /** The next number of this month. Deleted ones still count. Call inside a transaction. */

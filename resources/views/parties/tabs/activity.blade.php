@@ -1,7 +1,8 @@
 @php
     $names = ['name' => 'contact person', 'company_name' => 'business name', 'gst_treatment' => 'GST type', 'gstin' => 'GSTIN', 'pan' => 'PAN',
         'whatsapp' => 'WhatsApp', 'udyam_number' => 'Udyam number', 'pincode' => 'PIN code', 'payment_days' => 'payment terms', 'tds_percent' => 'TDS rate',
-        'bank_holder' => 'account holder', 'bank_account' => 'account number', 'bank_code' => 'IFSC code', 'upi_id' => 'UPI ID', 'is_active' => 'status', 'kind' => 'type'];
+        'bank_holder' => 'account holder', 'bank_account' => 'account number', 'bank_code' => 'IFSC code', 'upi_id' => 'UPI ID', 'is_active' => 'status', 'kind' => 'type',
+        'old_balance_date' => 'old balance date', 'old_balance_branch_id' => 'old balance branch'];
 @endphp
 
 <section class="panel">

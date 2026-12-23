@@ -14,6 +14,7 @@ use App\Models\ReceiptAllocation;
 use App\Models\TaxInvoice;
 use App\Services\Auth\AuthLogger;
 use App\Services\CurrentBranch;
+use App\Services\Settlement;
 use App\Support\Gstin;
 use App\Support\Ledger;
 use App\Support\Performance;
@@ -45,7 +46,7 @@ abstract class PartyController extends Controller implements HasMiddleware
     /** Tabs that need a permission of their own. */
     private const GUARDED = self::DOCUMENTS + ['payment-receipts' => Receipt::class];
 
-    public function __construct(private readonly AuthLogger $log, private readonly CurrentBranch $current) {}
+    public function __construct(private readonly AuthLogger $log, private readonly CurrentBranch $current, private readonly Settlement $settlement) {}
 
     public static function middleware(): array
     {
@@ -182,9 +183,14 @@ abstract class PartyController extends Controller implements HasMiddleware
         [$data, $branches] = $this->validated($request, $party);
 
         $changed = DB::transaction(function () use ($party, $data, $branches) {
+            $this->settlement->lock($party->id);
             $party->fill($data);
             $changed = array_keys($party->getDirty());
             $party->save();
+
+            if (array_intersect(['old_balance', 'old_balance_branch_id'], $changed)) {
+                $this->settlement->resettleOldBalance($party);
+            }
 
             return array_filter($party->branches()->sync($branches)) ? [...$changed, 'branches'] : $changed;
         });
@@ -204,6 +210,10 @@ abstract class PartyController extends Controller implements HasMiddleware
             return back()->with('warning', "{$party->displayName()} has invoices, payments or expenses, so it can't be deleted. Make it inactive instead.");
         }
 
+        if ($party->old_balance !== null) {
+            return back()->with('warning', "{$party->displayName()} has an old balance, so it can't be deleted. Make it inactive instead.");
+        }
+
         $party->delete();
         $this->log->record(static::TYPE.'.deleted', $request->user(), ['code' => $party->code()]);
 
@@ -216,7 +226,7 @@ abstract class PartyController extends Controller implements HasMiddleware
      * What a customer was billed, paid and still owes in all branches, without cancelled ones
      * and invoice types this person may not see.
      *
-     * @return array{invoiced: float, received: float, balance: float, unpaid: int, advance: float}
+     * @return array{invoiced: float, received: float, balance: float, unpaid: int, advance: float, old: float}
      */
     private function money(Party $party): array
     {
@@ -226,12 +236,14 @@ abstract class PartyController extends Controller implements HasMiddleware
         $used = (float) ReceiptAllocation::whereHas('receipt', fn ($q) => $q->whereBelongsTo($party)->whereNull('cancelled_at'))->sum('amount');
         $invoiced = (float) $bills()->sum('net');
         $balance = Bill::outstanding($bills());
+        $old = $party->oldBalanceDue();
         $all = Gate::allows(Receipt::MODULE.'.view');
 
         return [
             'invoiced' => $invoiced,
-            'received' => $all ? $received : round($invoiced - $balance, 2),
-            'balance' => $balance,
+            'received' => $all ? $received : round($invoiced - $balance + (float) $party->old_balance - $old, 2),
+            'balance' => round($balance + $old, 2),
+            'old' => $old,
             'unpaid' => $bills()->open()->count(),
             'advance' => $all ? round($received - $used, 2) : 0.0,
         ];
@@ -320,6 +332,7 @@ abstract class PartyController extends Controller implements HasMiddleware
             'pincode' => $upper('pincode'),
             'country' => $abroad ? $text('country') : 'India',
             'credit_limit' => $vendor ? null : $amount('credit_limit'),
+            'old_balance' => $vendor || is_numeric($old = $amount('old_balance')) && (float) $old === 0.0 ? null : $amount('old_balance'),
             'tds_percent' => $abroad && ! $vendor ? null : $amount('tds_percent'),
             'bank_holder' => $vendor ? $text('bank_holder') : null,
             'bank_name' => $vendor ? $text('bank_name') : null,
@@ -332,6 +345,9 @@ abstract class PartyController extends Controller implements HasMiddleware
 
         $phone = $abroad ? 'regex:/^\+\d{7,15}$/' : 'regex:'.Phone::LOCAL_PATTERN;
         $choices = $this->branchChoices($party)->pluck('id', 'uid');
+
+        $ticked = array_values(array_filter((array) $request->input('branches'), fn ($uid) => is_string($uid) && $choices->has($uid)));
+        $owed = $request->filled('old_balance');
 
         $data = $request->validate([
             'kind' => ['required', Rule::in(['business', 'individual'])],
@@ -356,6 +372,9 @@ abstract class PartyController extends Controller implements HasMiddleware
             'country' => ['required', 'string', 'max:80', ...$abroad ? ['not_regex:/^india$/i'] : []],
             'payment_days' => ['required', 'integer', Rule::in(array_keys(Party::PAYMENT_DAYS))],
             'credit_limit' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999999999'],
+            'old_balance' => ['nullable', 'numeric', 'decimal:0,2', 'gt:0', 'max:9999999999'],
+            'old_balance_date' => $owed ? ['bail', 'required', 'date_format:Y-m-d', 'after:2000-01-01', 'before_or_equal:today'] : ['exclude'],
+            'old_balance_branch' => $owed && count($ticked) > 1 ? ['required', Rule::in($ticked)] : ['exclude'],
             'tds_percent' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:40'],
             'bank_holder' => ['nullable', 'string', 'max:120'],
             'bank_name' => ['nullable', 'string', 'max:120'],
@@ -375,6 +394,9 @@ abstract class PartyController extends Controller implements HasMiddleware
             'birth_date.*' => 'Check the birth date.',
             'wedding_date.*' => 'Check the wedding date.',
             'opening_date.*' => 'Check the opening date.',
+            'old_balance.*' => 'Enter an amount above zero, with at most 2 decimals.',
+            'old_balance_date.*' => 'Enter the date of the old balance. It can\'t be in the future.',
+            'old_balance_branch.*' => 'Choose one of the branches ticked above.',
             'gstin.required' => 'Enter the GSTIN, or choose "Not registered".',
             'pan.regex' => 'A PAN looks like ABCDE1234F.',
             'udyam_number.regex' => 'A Udyam number looks like UDYAM-TN-00-1234567.',
@@ -390,7 +412,9 @@ abstract class PartyController extends Controller implements HasMiddleware
         ], ['tds_percent' => 'TDS rate', 'gst_treatment' => 'GST type', 'pincode' => 'PIN code', 'payment_days' => 'payment terms']);
 
         $branches = $choices->only($data['branches'])->values()->all();
-        unset($data['branches']);
+        $data['old_balance_date'] ??= null;
+        $data['old_balance_branch_id'] = $owed ? $choices[$data['old_balance_branch'] ?? $ticked[0]] : null; // each branch has its own accounts
+        unset($data['branches'], $data['old_balance_branch']);
 
         return [$data, $branches];
     }

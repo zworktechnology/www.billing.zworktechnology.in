@@ -84,7 +84,7 @@
             <div class="panel__head">
                 <div>
                     <h2 id="sec-split" class="panel__title">Where the money goes</h2>
-                    <p class="split__rule">The oldest unpaid invoice is paid first, then the next one.</p>
+                    <p class="split__rule">An old balance is paid first, then the oldest unpaid invoice.</p>
                 </div>
             </div>
             <div class="empty" data-split-empty><span>Choose a customer to see the unpaid invoices.</span></div>

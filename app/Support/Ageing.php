@@ -13,7 +13,8 @@ use Illuminate\Support\Collection;
 
 /**
  * How long customers' unpaid invoices are waiting, as it was at the end of a day. Days count from
- * the due date, or from the invoice date when there is none.
+ * the due date, or from the invoice date when there is none. An old balance from before this software
+ * counts from its own date.
  */
 class Ageing
 {
@@ -23,7 +24,7 @@ class Ageing
         'd90' => ['61–90 days', 90], 'older' => ['Over 90 days', PHP_INT_MAX],
     ];
 
-    /** @var Collection<int, array{bill: Bill, days: int, bucket: string, balance: float}> longest waiting first */
+    /** @var Collection<int, array{bill: Bill|null, party_id: int, number: string, label: string, date: CarbonImmutable, due_date: CarbonImmutable|null, branch: Branch, total: float, received: float, days: int, bucket: string, balance: float}> longest waiting first */
     public readonly Collection $bills;
 
     /** @var Collection<int, float> customer id => money not on an invoice yet */
@@ -39,14 +40,18 @@ class Ageing
             ->map(function ($bill) use ($date) {
                 $days = (int) ($bill->due_date ?? $bill->invoice_date)->diffInDays($date);
 
-                return ['bill' => $bill, 'days' => $days, 'bucket' => self::bucket($days), 'balance' => round((float) $bill->net - (float) $bill->received, 2)];
-            })
+                return [
+                    'bill' => $bill, 'party_id' => $bill->party_id, 'number' => $bill->number, 'label' => $bill::LABEL, 'date' => $bill->invoice_date, 'due_date' => $bill->due_date, 'branch' => $bill->branch,
+                    'total' => (float) $bill->net, 'received' => (float) $bill->received, 'days' => $days, 'bucket' => self::bucket($days), 'balance' => round((float) $bill->net - (float) $bill->received, 2),
+                ];
+            })->concat($this->oldBalances())
             ->filter(fn (array $row) => $row['balance'] > 0)->sortByDesc('days')->values();
 
         $receipts = fn () => $this->own(Receipt::query())->whereDate('receipt_date', '<=', $date);
         $used = ReceiptAllocation::query()->join('receipts', 'receipts.id', '=', 'receipt_allocations.receipt_id')
             ->whereIn('receipts.id', $receipts()->select('id'))
-            ->whereHas('invoice', fn ($q) => $q->whereDate('invoice_date', '<=', $date))
+            ->where(fn ($q) => $q->whereHas('invoice', fn ($i) => $i->whereDate('invoice_date', '<=', $date))
+                ->orWhere(fn ($old) => $old->whereNull('invoice_id')->whereIn('receipts.party_id', Party::withTrashed()->whereDate('old_balance_date', '<=', $date)->select('id'))))
             ->groupBy('receipts.party_id')->selectRaw('receipts.party_id, sum(receipt_allocations.amount) as used')->pluck('used', 'party_id');
 
         $this->advances = $receipts()->groupBy('party_id')->selectRaw('party_id, sum(amount) as paid')->pluck('paid', 'party_id')
@@ -69,7 +74,7 @@ class Ageing
      */
     public function customers(): Collection
     {
-        $bills = $this->bills->groupBy(fn (array $row) => $row['bill']->party_id);
+        $bills = $this->bills->groupBy(fn (array $row) => $row['party_id']);
         $parties = Party::withTrashed()->whereKey($bills->keys()->concat($this->advances->keys())->unique()->all())->get();
 
         return $parties->toBase()->map(function (Party $party) use ($bills) {
@@ -77,7 +82,7 @@ class Ageing
             $due = round((float) $rows->sum('balance'), 2);
             $advance = $this->advances->get($party->id, 0.0);
 
-            return ['party' => $party, 'buckets' => self::sums($rows), 'due' => $due, 'advance' => $advance, 'net' => round($due - $advance, 2), 'invoices' => $rows->count()];
+            return ['party' => $party, 'buckets' => self::sums($rows), 'due' => $due, 'advance' => $advance, 'net' => round($due - $advance, 2), 'invoices' => $rows->whereNotNull('bill')->count()];
         })->sortBy([['due', 'desc'], ['advance', 'desc']])->values();
     }
 
@@ -102,6 +107,23 @@ class Ageing
     {
         return collect(self::BUCKETS)
             ->map(fn ($bucket, string $key) => round((float) $rows->where('bucket', $key)->sum('balance'), 2))->all();
+    }
+
+    /** What was left of customers' old balances on that day. @return Collection<int, array<string, mixed>> */
+    private function oldBalances(): Collection
+    {
+        return Party::withTrashed()->whereNotNull('old_balance')->whereDate('old_balance_date', '<=', $this->date)->with('oldBalanceBranch:id,code,name')
+            ->when($this->branch, fn ($q) => $q->where('old_balance_branch_id', $this->branch->id))
+            ->when($this->party, fn ($q) => $q->whereKey($this->party->id))->get()->toBase()
+            ->map(function (Party $party) {
+                $received = (float) $party->oldBalancePayments()->whereHas('receipt', fn ($q) => $q->whereDate('receipt_date', '<=', $this->date))->sum('amount');
+                $days = (int) $party->old_balance_date->diffInDays($this->date);
+
+                return [
+                    'bill' => null, 'party_id' => $party->id, 'number' => 'Old balance', 'label' => 'From earlier bills', 'date' => $party->old_balance_date, 'due_date' => null, 'branch' => $party->oldBalanceBranch,
+                    'total' => (float) $party->old_balance, 'received' => $received, 'days' => $days, 'bucket' => self::bucket($days), 'balance' => round((float) $party->old_balance - $received, 2),
+                ];
+            });
     }
 
     private function own(Builder $query): Builder

@@ -47,7 +47,7 @@
             @forelse ($ledger->rows as $row)
                 <tr>
                     <td>{{ $row['date']->format('d M Y') }}</td>
-                    <td class="is-text">{{ $row['title'] }} {{ $row['document']->number }}<small>{{ $row['note'] }}</small></td>
+                    <td class="is-text">{{ $row['title'] }} {{ $row['document']?->number }}<small>{{ $row['note'] }}</small></td>
                     <td class="is-num">{{ $row['debit'] ? Money::inr($row['debit']) : '' }}</td>
                     <td class="is-num">{{ $row['credit'] ? Money::inr($row['credit']) : '' }}</td>
                     <td class="is-num">{{ Ledger::side($row['balance']) }}</td>

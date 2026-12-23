@@ -114,6 +114,96 @@ class ReceiptTest extends AdminTestCase
         $this->get("/payment-receipts?q={$three->number}")->assertSee($second->number)->assertDontSee($first->number);
     }
 
+    private function saveOldBalance(string $amount, array $change = []): void
+    {
+        $this->put("/customers/{$this->customer->uid}", $change + [
+            'kind' => 'business', 'company_name' => 'Asha Traders', 'mobile' => '9876543210', 'gst_treatment' => 'unregistered', 'state' => 'Tamil Nadu',
+            'payment_days' => 0, 'is_active' => 1, 'branches' => [$this->branch->uid], 'old_balance' => $amount, 'old_balance_date' => '2026-11-30',
+        ])->assertSessionHasNoErrors()->assertRedirect();
+        $this->customer->refresh();
+    }
+
+    /** What the customer owed from bills made by hand is paid before any invoice. */
+    public function test_an_old_balance_is_paid_first_and_shown_everywhere(): void
+    {
+        $page = "/customers/{$this->customer->uid}";
+        $bill = $this->bill('10000', '2026-12-01');
+        $this->get("{$page}/edit")->assertOk()->assertSee('Old balance')->assertSee('value="2026-11-30"', false); // the day before the first invoice
+        $this->saveOldBalance('₹5,000');
+        $this->assertSame([$this->branch->id, '5000.00'], [$this->customer->old_balance_branch_id, $this->customer->old_balance]);
+
+        $this->get($page)->assertSeeInOrder(['Invoiced', '₹10,000.00', 'Balance due', '₹15,000.00', '1 unpaid invoice, old balance ₹5,000.00']);
+        $this->get('/payment-receipts')->assertSeeInOrder(['To receive', '₹15,000.00', 'old balance ₹5,000.00']);
+        $this->get('/home')->assertOk()->assertSee('old balance ₹5,000.00');
+        $this->get('/payment-receipts/create')->assertOk()->assertSee('₹15,000.00 to pay')->assertSee('"number":"Old balance"', false);
+
+        $first = $this->pay('3000');
+        $this->assertSame([[null, '3000.00', '2000.00']], $first->allocations->map(fn ($a) => [$a->invoice_id, $a->amount, $a->balance])->all());
+        $second = $this->pay('4000');
+        $this->assertSame([[null, '2000.00', '0.00'], [$bill->id, '2000.00', '8000.00']], $second->allocations->map(fn ($a) => [$a->invoice_id, $a->amount, $a->balance])->all());
+        $this->assertSame([0.0, 8000.0], [$this->customer->oldBalanceDue(), $bill->fresh()->balance()]);
+
+        $this->get("/payment-receipts/{$second->uid}")->assertOk()->assertSeeInOrder(['Old balance', '30 Nov 2026', '₹5,000.00', '₹0.00', '₹2,000.00', $bill->number]);
+        $this->get("/payment-receipts/{$second->uid}/edit")->assertOk()->assertSee('"number":"Old balance"', false);
+        $this->get('/payment-receipts')->assertSee('Old balance: ₹2,000.00');
+        $this->get("{$page}/edit")->assertSee('₹5,000.00 of it is paid.');
+
+        $this->get("/ledger?customer={$this->customer->uid}&period=all")->assertOk()->assertSeeInOrder(['30 Nov 2026', 'Old balance', '₹5,000.00 Dr', $bill->number, '₹15,000.00 Dr', 'for Old balance', '₹8,000.00 Dr']);
+        $this->get("/ledger?customer={$this->customer->uid}&period=2026-12")->assertOk()->assertSeeInOrder(['Opening balance', '₹5,000.00 Dr', $bill->number, '₹8,000.00 Dr'])->assertDontSee('From earlier bills');
+        $this->get('/ledger?period=2026-12')->assertOk()->assertSeeInOrder(['Asha Traders', '₹5,000.00 Dr', '₹10,000.00', '₹7,000.00', '₹8,000.00 Dr']);
+        $this->get('/ledger?period=all')->assertOk()->assertSeeInOrder(['Asha Traders', '₹15,000.00', '₹7,000.00', '₹8,000.00 Dr']);
+        $this->get("{$page}/ledger")->assertOk()->assertSee('Old balance');
+
+        // As it was before the payments: 1 day late, then the same with everything paid.
+        $this->get("/ageing?customer={$this->customer->uid}&date=2026-12-01")->assertOk()->assertSeeInOrder(['Old balance', '30 Nov 2026', '1 day', '₹5,000.00', $bill->number]);
+        $this->get("/ageing?customer={$this->customer->uid}")->assertOk()->assertSeeInOrder([$bill->number, '₹8,000.00'])->assertDontSee('From earlier bills');
+        $this->get('/ageing')->assertOk()->assertSeeInOrder(['Advance', '₹0.00', 'Asha Traders', '1 unpaid invoice']);
+        $this->get('/performance')->assertOk();
+
+        // A corrected amount moves the money on; a cancelled receipt gives it back.
+        $this->saveOldBalance('1000');
+        $this->assertSame([0.0, 4000.0], [$this->customer->oldBalanceDue(), $bill->fresh()->balance()]);
+        $this->patch("/payment-receipts/{$first->uid}/cancel")->assertRedirect();
+        $this->patch("/payment-receipts/{$second->uid}/cancel")->assertRedirect();
+        $this->assertSame([1000.0, 10000.0], [$this->customer->fresh()->oldBalanceDue(), $bill->fresh()->balance()]);
+        $this->saveOldBalance('');
+        $this->assertSame([null, null, null], [$this->customer->old_balance, $this->customer->old_balance_date, $this->customer->old_balance_branch_id]);
+        $this->get("/payment-receipts/{$first->uid}")->assertOk()->assertSee('Old balance');
+        $this->get($page)->assertSeeInOrder(['Balance due', '₹10,000.00', '1 unpaid invoice'])->assertDontSee('old balance ₹');
+    }
+
+    public function test_an_old_balance_belongs_to_one_branch_and_is_checked(): void
+    {
+        $other = Branch::factory()->create(['name' => 'Beta Branch', 'code' => 'BET']);
+        $both = ['branches' => [$this->branch->uid, $other->uid]];
+        $input = ['kind' => 'business', 'company_name' => 'New Shop', 'mobile' => '9876543211', 'gst_treatment' => 'unregistered', 'state' => 'Tamil Nadu', 'payment_days' => 0, 'is_active' => 1,
+            'old_balance' => '700', 'old_balance_date' => '2026-12-01'];
+
+        $this->get('/customers/create')->assertOk()->assertSee('Owed to branch');
+        $this->get('/vendors/create')->assertOk()->assertDontSee('Old balance');
+        $this->post('/customers', $both + $input)->assertSessionHasErrors('old_balance_branch');
+        $this->post('/customers', ['old_balance' => '-5', 'old_balance_date' => '2027-01-01'] + $both + $input)->assertSessionHasErrors(['old_balance', 'old_balance_date']);
+        $this->post('/customers', $both + $input + ['old_balance_branch' => $other->uid])->assertSessionHasNoErrors();
+        $shop = Party::firstWhere('company_name', 'New Shop');
+        $this->assertSame([$other->id, 700.0], [$shop->old_balance_branch_id, $shop->oldBalanceDue()]);
+        $this->assertSame([700.0, 0.0], [Party::oldBalances($other), Party::oldBalances($this->branch)]);
+
+        // Money received in this branch does not pay what is owed to the other one.
+        $this->assertSame([], $this->split($this->pay('300', ['customer' => $shop->uid])));
+        $this->get("/ledger?customer={$shop->uid}&period=all&branch={$this->branch->uid}")->assertOk()->assertSee('₹300.00 Cr');
+        $this->get("/ageing?branch={$other->uid}")->assertOk()->assertSeeInOrder(['New Shop', 'Old balance', '₹700.00']);
+
+        // An advance is used as soon as the old balance is entered.
+        $this->pay('200');
+        $this->saveOldBalance('500');
+        $this->assertSame(300.0, $this->customer->oldBalanceDue());
+
+        $empty = $this->customer('No Bills');
+        $empty->update(['old_balance' => 50, 'old_balance_date' => '2026-12-01', 'old_balance_branch_id' => $this->branch->id]);
+        $this->delete("/customers/{$empty->uid}")->assertSessionHas('warning');
+        $this->assertNotSoftDeleted($empty);
+    }
+
     public function test_more_than_is_due_waits_as_advance_for_the_next_bill(): void
     {
         $one = $this->bill('1000', '2026-12-01');

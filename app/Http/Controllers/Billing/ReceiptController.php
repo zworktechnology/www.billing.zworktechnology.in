@@ -64,6 +64,7 @@ class ReceiptController extends Controller implements HasMiddleware
         $month = fn () => $received()->whereBetween('receipt_date', [today()->startOfMonth(), today()->endOfMonth()]);
         $open = fn () => $here(Bill::query())->open();
         $unpaid = $open()->count();
+        $old = Party::oldBalances($everywhere ? null : $branch);
         $used = ReceiptAllocation::whereHas('receipt', fn ($q) => $here($q)->whereNull('cancelled_at'))->sum('amount');
 
         $found = fn () => $filters->apply($here(Receipt::query()))
@@ -82,7 +83,7 @@ class ReceiptController extends Controller implements HasMiddleware
             'total' => Receipt::count(),
             'figures' => [
                 'Received this month' => [Money::inr((float) $month()->sum('amount')), $month()->count().' in '.today()->format('F Y')],
-                'To receive' => [Money::inr(Bill::outstanding($open())), $unpaid ? $unpaid.' unpaid '.Str::plural('invoice', $unpaid) : 'Everything is paid'],
+                'To receive' => [Money::inr(round(Bill::outstanding($open()) + $old, 2)), implode(', ', array_filter([$unpaid ? $unpaid.' unpaid '.Str::plural('invoice', $unpaid) : null, $old > 0 ? 'old balance '.Money::inr($old) : null])) ?: 'Everything is paid'],
                 'Advance' => [Money::inr(round((float) $received()->sum('amount') - (float) $used, 2)), 'Paid, but not on an invoice yet'],
             ],
             'receipts' => $found()->with(['party', 'branch:id,code,name', 'account:id,name', 'allocations.invoice'])
@@ -181,10 +182,11 @@ class ReceiptController extends Controller implements HasMiddleware
 
         $this->log->record('payment_receipt.created', $request->user(), ['number' => $receipt->number, 'amount' => (string) $receipt->amount]);
 
-        $bills = $receipt->allocations()->count();
+        $bills = $receipt->allocations()->whereNotNull('invoice_id')->count();
+        $used = array_filter([$receipt->allocations()->whereNull('invoice_id')->exists() ? 'the old balance' : null, $bills ? $bills.' '.Str::plural('invoice', $bills) : null]);
 
         return redirect()->to(DocumentLink::to('show', $receipt))->with('success', "Payment receipt {$receipt->number} created. ".Money::inr($receipt->amount)
-            .($bills ? " went to {$bills} ".Str::plural('invoice', $bills).($receipt->advance() > 0 ? ' and '.Money::inr($receipt->advance()).' is kept as advance.' : '.') : ' is kept as advance.'));
+            .($used ? ' went to '.implode(' and ', $used).($receipt->advance() > 0 ? ' and '.Money::inr($receipt->advance()).' is kept as advance.' : '.') : ' is kept as advance.'));
     }
 
     public function edit(Receipt $receipt): View|RedirectResponse
@@ -328,14 +330,17 @@ class ReceiptController extends Controller implements HasMiddleware
      */
     private function billsOf(Receipt $receipt): array
     {
-        $parts = $receipt->allocations->groupBy('invoice_id')->map(fn ($list) => (float) $list->sum('amount'));
+        $parts = $receipt->allocations->groupBy(fn ($part) => (int) $part->invoice_id)->map(fn ($list) => (float) $list->sum('amount'));
 
-        return [$receipt->party->uid => Bill::whereBelongsTo($receipt->party)->whereBelongsTo($receipt->branch)
+        $party = $receipt->party;
+        $old = $party->old_balance_branch_id === $receipt->branch_id ? $this->oldBalance($party, $parts[0] ?? 0.0) : [];
+
+        return [$party->uid => [...$old, ...Bill::whereBelongsTo($receipt->party)->whereBelongsTo($receipt->branch)
             ->where(fn ($q) => $q->where(fn ($w) => $w->open())->orWhereIn('id', $parts->keys()))->withReceived()->oldestFirst()->get()
             ->map(fn ($bill) => [
                 'number' => $bill->number, 'date' => $bill->invoice_date->format('d M Y'),
                 'balance' => round($bill->balance() + ($parts[$bill->id] ?? 0), 2), 'now' => $parts[$bill->id] ?? 0,
-            ])->values()->all()];
+            ])->values()->all()]];
     }
 
     /** Active customers of the branch, plus others who still owe it money. Inside a customer's page, only that customer. */
@@ -343,7 +348,8 @@ class ReceiptController extends Controller implements HasMiddleware
     {
         return Party::where('type', 'customer')->when(DocumentLink::customer(), fn ($q, $inside) => $q->whereKey($inside->id))->where(fn ($q) => $q
             ->where(fn ($w) => $w->where('is_active', true)->whereHas('branches', fn ($b) => $b->whereKey($branch->id)))
-            ->orWhereIn('id', Bill::whereBelongsTo($branch)->open()->select('party_id')));
+            ->orWhereIn('id', Bill::whereBelongsTo($branch)->open()->select('party_id'))
+            ->orWhereIn('id', Party::owingOldBalance($branch)->select('id')));
     }
 
     /** Active accounts of the branch, cash included. */
@@ -353,7 +359,7 @@ class ReceiptController extends Controller implements HasMiddleware
     }
 
     /**
-     * What each customer has to pay, oldest first, for the preview in the form.
+     * What each customer has to pay, the old balance first and then the oldest invoice, for the preview in the form.
      *
      * @return array<string, list<array{number: string, date: string, balance: float}>> by the customer's uid
      */
@@ -361,10 +367,24 @@ class ReceiptController extends Controller implements HasMiddleware
     {
         $uids = $customers->pluck('uid', 'id');
 
-        return Bill::whereBelongsTo($branch)->whereIn('party_id', $uids->keys())->open()->withReceived()->oldestFirst()->get()
+        $bills = Bill::whereBelongsTo($branch)->whereIn('party_id', $uids->keys())->open()->withReceived()->oldestFirst()->get()
             ->groupBy(fn ($bill) => $uids[$bill->party_id])
             ->map(fn ($bills) => $bills->map(fn ($b) => ['number' => $b->number, 'date' => $b->invoice_date->format('d M Y'), 'balance' => $b->balance()])->values()->all())
             ->all();
+
+        foreach ($customers->where('old_balance_branch_id', $branch->id) as $customer) {
+            $bills[$customer->uid] = [...$this->oldBalance($customer), ...$bills[$customer->uid] ?? []];
+        }
+
+        return array_filter($bills);
+    }
+
+    /** The old balance as the first line of what is to pay, or nothing. @return list<array{number: string, date: string, balance: float, now: float}> */
+    private function oldBalance(Party $customer, float $now = 0.0): array
+    {
+        $due = round($customer->oldBalanceDue() + $now, 2);
+
+        return $due > 0 ? [['number' => 'Old balance', 'date' => $customer->old_balance_date->format('d M Y'), 'balance' => $due, 'now' => $now]] : [];
     }
 
     /** @return array{0: array<string, mixed>, 1: Party, 2: BankAccount, 3: FinancialYear} */

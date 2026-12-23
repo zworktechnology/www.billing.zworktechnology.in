@@ -2,7 +2,7 @@
 @use('App\Support\DocumentLink')
 @use('App\Support\Ledger')
 @use('App\Support\Money')
-@php($branches = collect($ledger->rows)->pluck('document.branch')->unique('id')->count() > 1)
+@php($branches = collect($ledger->rows)->pluck('branch')->unique('id')->count() > 1)
 <p class="filters__sums">
     <span>Opening <strong class="money">{{ Ledger::side($ledger->opening) }}</strong></span>
     <span>Billed <strong class="money">{{ Money::inr($ledger->debit) }}</strong></span>
@@ -34,8 +34,8 @@
                 <tr>
                     <td class="text-nowrap">{{ $row['date']->format('d M Y') }}</td>
                     <td><span class="cell-title">{{ $row['title'] }}</span> <span class="cell-sub text-break">{{ $row['note'] }}</span></td>
-                    <td class="text-nowrap">@can($row['document']::MODULE . '.view') <a href="{{ DocumentLink::to('show', $row['document'], $inside ?? null) }}">{{ $row['document']->number }}</a> @else {{ $row['document']->number }} @endcan</td>
-                    @if ($branches) <td><span class="code-tag" title="{{ $row['document']->branch->name }}">{{ $row['document']->branch->code }}</span></td> @endif
+                    <td class="text-nowrap">@if (! $row['document']) — @elsecan($row['document']::MODULE . '.view') <a href="{{ DocumentLink::to('show', $row['document'], $inside ?? null) }}">{{ $row['document']->number }}</a> @else {{ $row['document']->number }} @endif</td>
+                    @if ($branches) <td><span class="code-tag" title="{{ $row['branch']->name }}">{{ $row['branch']->code }}</span></td> @endif
                     <td class="num money">{{ $row['debit'] ? Money::inr($row['debit']) : '' }}</td>
                     <td class="num money is-plus">{{ $row['credit'] ? Money::inr($row['credit']) : '' }}</td>
                     <td class="num text-nowrap"><strong class="money">{{ Ledger::side($row['balance']) }}</strong></td>

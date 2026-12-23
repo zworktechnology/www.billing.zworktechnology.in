@@ -85,15 +85,15 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach ($rows as ['bill' => $bill, 'days' => $days, 'bucket' => $bucket, 'balance' => $balance])
+                        @foreach ($rows as ['bill' => $bill, 'number' => $number, 'label' => $label, 'days' => $days, 'bucket' => $bucket, 'balance' => $balance, 'date' => $day, 'due_date' => $due, 'branch' => $where, 'total' => $sum, 'received' => $got])
                             <tr>
-                                <td class="text-nowrap">@can($bill::MODULE . '.view') <a href="{{ DocumentLink::to('show', $bill) }}" class="cell-title">{{ $bill->number }}</a> @else <span class="cell-title">{{ $bill->number }}</span> @endcan <span class="cell-sub">{{ $bill::LABEL }}</span></td>
-                                <td class="text-nowrap">{{ $bill->invoice_date->format('d M Y') }}</td>
-                                <td class="text-nowrap">{{ $bill->due_date?->format('d M Y') ?? '—' }}</td>
-                                <td><span class="code-tag" title="{{ $bill->branch->name }}">{{ $bill->branch->code }}</span></td>
+                                <td class="text-nowrap">@if ($bill && auth()->user()->can($bill::MODULE . '.view')) <a href="{{ DocumentLink::to('show', $bill) }}" class="cell-title">{{ $number }}</a> @else <span class="cell-title">{{ $number }}</span> @endif <span class="cell-sub">{{ $label }}</span></td>
+                                <td class="text-nowrap">{{ $day->format('d M Y') }}</td>
+                                <td class="text-nowrap">{{ $due?->format('d M Y') ?? '—' }}</td>
+                                <td><span class="code-tag" title="{{ $where->name }}">{{ $where->code }}</span></td>
                                 <td><span class="chip {{ ['current' => 'chip--ok', 'd30' => 'chip--info', 'd60' => 'chip--warn'][$bucket] ?? 'chip--danger' }}">{{ $waiting($days) }}</span></td>
-                                <td class="num money">{{ Money::inr($bill->net) }}</td>
-                                <td class="num money">{{ Money::inr($bill->received ?? 0) }}</td>
+                                <td class="num money">{{ Money::inr($sum) }}</td>
+                                <td class="num money">{{ Money::inr($got) }}</td>
                                 <td class="num"><strong class="money">{{ Money::inr($balance) }}</strong></td>
                             </tr>
                         @endforeach
@@ -116,7 +116,7 @@
                     <tbody>
                         @foreach ($rows as $row)
                             <tr>
-                                <td><a href="{{ $link(['customer' => $row['party']->uid]) }}" class="cell-title">{{ $row['party']->displayName() }}</a> <span class="cell-sub text-nowrap">{{ $row['invoices'] ? $row['invoices'] . ' unpaid ' . Str::plural('invoice', $row['invoices']) : 'Only an advance' }}</span></td>
+                                <td><a href="{{ $link(['customer' => $row['party']->uid]) }}" class="cell-title">{{ $row['party']->displayName() }}</a> <span class="cell-sub text-nowrap">{{ $row['invoices'] ? $row['invoices'] . ' unpaid ' . Str::plural('invoice', $row['invoices']) : ($row['due'] ? 'Old balance' : 'Only an advance') }}</span></td>
                                 @foreach ($row['buckets'] as $key => $sum) <td @class(['num', 'money', 'is-minus' => $sum && $key === 'older'])>{{ $sum ? Money::inr($sum) : '—' }}</td> @endforeach
                                 <td class="num"><strong class="money">{{ Money::inr($row['due']) }}</strong></td>
                                 <td class="num money">{{ $row['advance'] ? Money::inr($row['advance']) : '—' }}</td>
@@ -151,7 +151,7 @@
                     ? ['Invoice' => false, 'Date' => false, 'Due date' => false, 'Waiting' => false, 'Total' => true, 'Received' => true, 'Balance' => true]
                     : ['Customer' => false] + array_fill_keys(array_column(Ageing::BUCKETS, 0), true) + ['To receive' => true, 'Advance' => true],
                 'rows' => $rows->map(fn ($r) => $party
-                    ? [[$r['bill']->number, $r['bill']::LABEL], $r['bill']->invoice_date->format('d M Y'), $r['bill']->due_date?->format('d M Y') ?? '—', $waiting($r['days']), Money::inr($r['bill']->net), Money::inr($r['bill']->received ?? 0), Money::inr($r['balance'])]
+                    ? [[$r['number'], $r['label']], $r['date']->format('d M Y'), $r['due_date']?->format('d M Y') ?? '—', $waiting($r['days']), Money::inr($r['total']), Money::inr($r['received']), Money::inr($r['balance'])]
                     : [$r['party']->displayName(), ...array_map($orDash, array_values($r['buckets'])), Money::inr($r['due']), $orDash($r['advance'])])->all(),
                 'foot' => $party ? ['Total', '', '', '', '', '', Money::inr($ageing->due())] : ['Total', ...array_map(Money::inr(...), array_values($totals)), Money::inr($ageing->due()), Money::inr($ageing->advance())],
                 'empty' => 'Nothing to receive.',

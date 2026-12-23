@@ -10,7 +10,7 @@
 @endsection
 
 @push('scripts')
-    <script src="{{ asset('assets/js/party.js') }}?v=4" defer></script>
+    <script src="{{ asset('assets/js/party.js') }}?v=5" defer></script>
 @endpush
 
 @php
@@ -159,6 +159,34 @@
                 </div>
             </div>
         </section>
+
+        @unless ($isVendor)
+            @php
+                $firstBill = $party->exists ? \App\Models\Bill::whereBelongsTo($party)->min('invoice_date') : null;
+                $oldDate = $party->old_balance_date ?? ($firstBill ? \Carbon\CarbonImmutable::parse($firstBill)->subDay()->min(today()) : today());
+                $oldPaid = $party->old_balance !== null ? round((float) $party->old_balance - $party->oldBalanceDue(), 2) : 0;
+                $oldBranch = old('old_balance_branch', $party->oldBalanceBranch?->uid ?? ($selected[0] ?? null));
+            @endphp
+            <section class="fsec" aria-labelledby="sec-old">
+                <div class="fsec__intro">
+                    <h2 id="sec-old">Old balance</h2>
+                    <p>What they still owe from bills made by hand, before this software. New payments go here first.</p>
+                </div>
+                <div class="panel fields">
+                    @include('parties.field', ['name' => 'old_balance', 'label' => 'Old balance', 'size' => 'f-3', 'prefix' => '₹', 'attrs' => 'maxlength="20" inputmode="decimal" placeholder="None"', 'help' => $oldPaid > 0 ? 'Keep the full amount. ' . \App\Support\Money::inr($oldPaid) . ' of it is paid.' : null])
+                    @include('parties.field', ['name' => 'old_balance_date', 'label' => 'As on', 'type' => 'date', 'size' => 'f-3', 'value' => $oldDate->format('Y-m-d'), 'attrs' => 'max="' . today()->format('Y-m-d') . '"'])
+                    @if ($branches->count() > 1)
+                        <div class="f-3" data-many-branches>
+                            <label for="old_balance_branch" class="form-label">Owed to branch</label>
+                            <select id="old_balance_branch" name="old_balance_branch" class="form-select @error('old_balance_branch') is-invalid @enderror">
+                                @foreach ($branches as $branch) <option value="{{ $branch->uid }}" @selected($oldBranch === $branch->uid)>{{ $branch->name }}</option> @endforeach
+                            </select>
+                            @error('old_balance_branch') <div class="invalid-feedback">{{ $message }}</div> @enderror
+                        </div>
+                    @endif
+                </div>
+            </section>
+        @endunless
 
         <section class="fsec" aria-labelledby="sec-other">
             <div class="fsec__intro">

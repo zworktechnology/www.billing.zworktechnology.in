@@ -26,7 +26,7 @@
                     <td>
                         @if ($receipt->cancelled_at) —
                         @else
-                            @foreach ($receipt->allocations as $part) <span class="cell-sub text-nowrap">{{ $part->invoice->number }}: {{ \App\Support\Money::inr($part->amount) }}</span> @endforeach
+                            @foreach ($receipt->allocations as $part) <span class="cell-sub text-nowrap">{{ $part->label() }}: {{ \App\Support\Money::inr($part->amount) }}</span> @endforeach
                             @if ($receipt->advance() > 0) <span class="cell-sub text-nowrap">Advance: {{ \App\Support\Money::inr($receipt->advance()) }}</span> @endif
                         @endif
                     </td>

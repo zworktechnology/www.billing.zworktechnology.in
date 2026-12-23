@@ -42,7 +42,7 @@ final class Performance
         $received = $this->within($this->receipts(), 'receipt_date')->toBase()->groupBy('party_id')->selectRaw('party_id, sum(amount) as total')->pluck('total', 'party_id');
         $direct = $this->byName('customer', $this->within($this->directReceipts(), 'entry_date')->get(['person', 'amount']), 'person')->map->sum('amount');
         $spent = $this->within($this->expenses(), 'expense_date')->whereNotNull('party_id')->toBase()->groupBy('party_id')->selectRaw('party_id, sum(amount) as total')->pluck('total', 'party_id');
-        $due = (new Ageing(CarbonImmutable::today(), $this->branch))->bills->groupBy(fn ($row) => $row['bill']->party_id)->map->sum('balance');
+        $due = (new Ageing(CarbonImmutable::today(), $this->branch))->bills->groupBy(fn ($row) => $row['party_id'])->map->sum('balance');
         $payments = $this->payments();
 
         return Party::withTrashed()->where('type', 'customer')->get()->toBase()->keyBy('id')->map(function (Party $party, int $id) use ($billed, $last, $received, $direct, $spent, $due, $payments) {

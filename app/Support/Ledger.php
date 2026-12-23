@@ -13,13 +13,14 @@ use Illuminate\Support\Collection;
 /**
  * A customer's account, like a bank statement: every invoice (debit) and payment (credit) in date order
  * with the balance after it. A balance above zero is what the customer owes; below zero is their advance.
+ * An old balance from before this software is billed on its own date.
  * Cancelled invoices and receipts are left out.
  */
 class Ledger
 {
     public readonly float $opening;
 
-    /** @var list<array{date: CarbonImmutable, document: Bill|Receipt, title: string, note: string, debit: float, credit: float, balance: float}> */
+    /** @var list<array{date: CarbonImmutable, document: Bill|Receipt|null, branch: Branch|null, title: string, note: string, debit: float, credit: float, balance: float}> */
     public readonly array $rows;
 
     public readonly float $debit;
@@ -31,23 +32,30 @@ class Ledger
     /** Without $from it starts at the first invoice or payment. */
     public function __construct(public readonly Party $party, public readonly ?CarbonImmutable $from, public readonly CarbonImmutable $to, public readonly ?Branch $branch = null)
     {
-        $this->opening = $from ? round((float) $this->bills()->whereDate('invoice_date', '<', $from)->sum('net') - (float) $this->receipts()->whereDate('receipt_date', '<', $from)->sum('amount'), 2) : 0.0;
+        $old = $party->old_balance !== null && (! $branch || $branch->id === $party->old_balance_branch_id) ? (float) $party->old_balance : 0.0;
+        $before = $from && $old && $party->old_balance_date->lt($from);
+        $this->opening = $from ? round(($before ? $old : 0) + (float) $this->bills()->whereDate('invoice_date', '<', $from)->sum('net') - (float) $this->receipts()->whereDate('receipt_date', '<', $from)->sum('amount'), 2) : 0.0;
 
         $within = fn (Builder $query, string $column) => $query->when($from, fn ($q) => $q->whereDate($column, '>=', $from))
             ->whereDate($column, '<=', $to)->with('branch:id,code,name')->orderBy($column)->orderBy('id')->get();
 
         $bills = $within($this->bills(), 'invoice_date')->map(fn ($bill) => [
-            'date' => $bill->invoice_date, 'document' => $bill, 'title' => $bill::LABEL, 'note' => 'Project '.$bill->projectCode(),
+            'date' => $bill->invoice_date, 'document' => $bill, 'branch' => $bill->branch, 'title' => $bill::LABEL, 'note' => 'Project '.$bill->projectCode(),
             'debit' => (float) $bill->net, 'credit' => 0.0,
         ]);
         $receipts = $within($this->receipts()->with('allocations.invoice'), 'receipt_date')->map(fn ($receipt) => [
-            'date' => $receipt->receipt_date, 'document' => $receipt, 'title' => 'Payment received', 'note' => self::note($receipt),
+            'date' => $receipt->receipt_date, 'document' => $receipt, 'branch' => $receipt->branch, 'title' => 'Payment received', 'note' => self::note($receipt),
             'debit' => 0.0, 'credit' => (float) $receipt->amount,
         ]);
 
+        $first = $old && ! $before && $party->old_balance_date->lte($to) ? [[
+            'date' => $party->old_balance_date, 'document' => null, 'branch' => $party->oldBalanceBranch, 'title' => 'Old balance', 'note' => 'From earlier bills',
+            'debit' => $old, 'credit' => 0.0,
+        ]] : [];
+
         // The sort keeps the order of equal days, so an invoice comes before a payment made the same day.
         $balance = $this->opening;
-        $this->rows = $bills->toBase()->concat($receipts)->sortBy(fn (array $row) => $row['date']->format('Y-m-d'))->values()
+        $this->rows = collect($first)->concat($bills)->concat($receipts)->sortBy(fn (array $row) => $row['date']->format('Y-m-d'))->values()
             ->map(function (array $row) use (&$balance) {
                 $balance = round($balance + $row['debit'] - $row['credit'], 2);
 
@@ -87,10 +95,15 @@ class Ledger
         [$oldBills, $oldReceipts] = [$before(Bill::class, 'invoice_date', 'net'), $before(Receipt::class, 'receipt_date', 'amount')];
         [$bills, $receipts] = [$sums(Bill::class, 'invoice_date', 'net', '<='), $sums(Receipt::class, 'receipt_date', 'amount', '<=')];
 
-        return Party::withTrashed()->whereKey(collect([$oldBills, $oldReceipts, $bills, $receipts])->flatMap->keys()->unique()->all())->get()->toBase()
-            ->map(function (Party $party) use ($oldBills, $oldReceipts, $bills, $receipts) {
-                $opening = round((float) ($oldBills[$party->id] ?? 0) - (float) ($oldReceipts[$party->id] ?? 0), 2);
-                [$debit, $credit] = [round((float) ($bills[$party->id] ?? 0), 2), round((float) ($receipts[$party->id] ?? 0), 2)];
+        $olds = Party::withTrashed()->whereNotNull('old_balance')->when($branch, fn ($q) => $q->where('old_balance_branch_id', $branch->id))
+            ->whereDate('old_balance_date', '<=', $period->to)->pluck('old_balance_date', 'id');
+
+        return Party::withTrashed()->whereKey(collect([$olds, $oldBills, $oldReceipts, $bills, $receipts])->flatMap->keys()->unique()->all())->get()->toBase()
+            ->map(function (Party $party) use ($period, $olds, $oldBills, $oldReceipts, $bills, $receipts) {
+                $old = $olds->has($party->id) ? (float) $party->old_balance : 0.0;
+                $before = $old && $period->from && $party->old_balance_date->lt($period->from);
+                $opening = round(($before ? $old : 0) + (float) ($oldBills[$party->id] ?? 0) - (float) ($oldReceipts[$party->id] ?? 0), 2);
+                [$debit, $credit] = [round(($before ? 0 : $old) + (float) ($bills[$party->id] ?? 0), 2), round((float) ($receipts[$party->id] ?? 0), 2)];
 
                 return ['party' => $party, 'opening' => $opening, 'debit' => $debit, 'credit' => $credit, 'closing' => round($opening + $debit - $credit, 2)];
             })
@@ -116,7 +129,7 @@ class Ledger
     /** "UPI UTR123 · for NT-2627-1226-001, advance" */
     private static function note(Receipt $receipt): string
     {
-        $for = $receipt->allocations->map(fn ($part) => $part->invoice->number)->when($receipt->advance() > 0, fn ($list) => $list->push('advance'));
+        $for = $receipt->allocations->map(fn ($part) => $part->label())->when($receipt->advance() > 0, fn ($list) => $list->push('advance'));
 
         return trim($receipt->methodLabel().' '.$receipt->reference).($for->isEmpty() ? '' : ' · for '.$for->implode(', '));
     }

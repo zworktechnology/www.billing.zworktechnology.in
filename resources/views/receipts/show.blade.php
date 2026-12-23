@@ -52,7 +52,7 @@
                 <div class="panel__head"><h2 class="panel__title">{{ $receipt->cancelled_at ? 'Was used for' : 'Used for' }}</h2></div>
                 <dl class="fy-facts">
                     @foreach ($receipt->allocations as $part)
-                        <div><dt>@if (! $part->invoice->trashed() && auth()->user()->can($part->invoice::MODULE . '.view')) <a href="{{ DocumentLink::to('show', $part->invoice) }}">{{ $part->invoice->number }}</a> @else {{ $part->invoice->number }} @endif</dt><dd>{{ Money::inr($part->amount) }}</dd></div>
+                        <div><dt>@if ($part->invoice && ! $part->invoice->trashed() && auth()->user()->can($part->invoice::MODULE . '.view')) <a href="{{ DocumentLink::to('show', $part->invoice) }}">{{ $part->invoice->number }}</a> @else {{ $part->label() }} @endif</dt><dd>{{ Money::inr($part->amount) }}</dd></div>
                     @endforeach
                     @if ($receipt->advance() > 0) <div><dt>Kept as advance</dt><dd>{{ Money::inr($receipt->advance()) }}</dd></div> @endif
                     @if ($receipt->cancelled_at && $receipt->allocations->isEmpty()) <div><dt>No invoice</dt><dd>—</dd></div> @endif

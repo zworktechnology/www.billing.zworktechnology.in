@@ -6,9 +6,11 @@ use App\Models\Concerns\HasUid;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A customer or a vendor. Both hold the same details, told apart by "type".
@@ -33,11 +35,14 @@ class Party extends Model
 
     public const PAYMENT_DAYS = [0 => 'Due on receipt', 7 => '7 days', 15 => '15 days', 30 => '30 days', 45 => '45 days', 60 => '60 days', 90 => '90 days'];
 
+    /** What was paid of the old balance. Cancelled receipts don't count. */
+    private const OLD_PAID = '(select coalesce(sum(a.amount), 0) from receipt_allocations a join receipts r on r.id = a.receipt_id where a.invoice_id is null and r.party_id = parties.id and r.cancelled_at is null)';
+
     protected $fillable = [
         'kind', 'name', 'designation', 'mobile', 'whatsapp', 'email', 'birth_date', 'wedding_date',
         'company_name', 'opening_date', 'gst_treatment', 'gstin', 'pan', 'udyam_number', 'website',
         'address', 'city', 'state', 'pincode', 'country',
-        'payment_days', 'credit_limit', 'tds_percent', 'bank_holder', 'bank_name', 'bank_account', 'bank_code', 'upi_id',
+        'payment_days', 'credit_limit', 'tds_percent', 'old_balance', 'old_balance_date', 'old_balance_branch_id', 'bank_holder', 'bank_name', 'bank_account', 'bank_code', 'upi_id',
         'notes', 'is_active',
     ];
 
@@ -54,6 +59,8 @@ class Party extends Model
             'payment_days' => 'integer',
             'credit_limit' => 'decimal:2',
             'tds_percent' => 'decimal:2',
+            'old_balance' => 'decimal:2',
+            'old_balance_date' => 'immutable_date',
             'bank_account' => 'encrypted',
             'is_active' => 'boolean',
         ];
@@ -82,6 +89,37 @@ class Party extends Model
     public function receipts(): HasMany
     {
         return $this->hasMany(Receipt::class);
+    }
+
+    /** The branch the old balance is owed to. */
+    public function oldBalanceBranch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class, 'old_balance_branch_id');
+    }
+
+    /** Customers who still owe an old balance, in one branch or in any. */
+    public function scopeOwingOldBalance(Builder $query, ?Branch $branch = null): void
+    {
+        $query->withTrashed()->whereNotNull('old_balance')->when($branch, fn ($q) => $q->where('old_balance_branch_id', $branch->id))
+            ->whereRaw('round(old_balance - '.self::OLD_PAID.', 2) > 0');
+    }
+
+    /** What all customers still owe from before this software. */
+    public static function oldBalances(?Branch $branch = null): float
+    {
+        return round((float) self::owingOldBalance($branch)->sum(DB::raw('old_balance - '.self::OLD_PAID)), 2);
+    }
+
+    /** The payments made for the old balance, without cancelled receipts. */
+    public function oldBalancePayments(): Builder
+    {
+        return ReceiptAllocation::whereNull('invoice_id')->whereHas('receipt', fn ($q) => $q->where('party_id', $this->id)->whereNull('cancelled_at'));
+    }
+
+    /** What is left to pay of the old balance. */
+    public function oldBalanceDue(): float
+    {
+        return $this->old_balance === null ? 0.0 : round((float) $this->old_balance - (float) $this->oldBalancePayments()->sum('amount'), 2);
     }
 
     /** What was paid for this customer. */
