@@ -15,7 +15,7 @@
     <div class="paper__parties">
         <div>
             <h3>From</h3>
-            <p class="paper__name">{{ $seller['name'] }}</p>
+            <p class="paper__name">M/s. {{ $seller['name'] }}</p>
             <p>{{ $seller['address'] }}</p>
         </div>
         <div>

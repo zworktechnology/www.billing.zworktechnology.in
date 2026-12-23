@@ -33,7 +33,7 @@
     <div class="paper__parties">
         <div>
             <h3>From</h3>
-            <p class="paper__name">{{ $seller['name'] }}</p>
+            <p class="paper__name">M/s. {{ $seller['name'] }}</p>
             <p>{{ $seller['address'] }}</p>
             @if ($seller['gstin']) <p>GSTIN: {{ $seller['gstin'] }}</p> @endif
         </div>
@@ -100,7 +100,7 @@
                 </div>
             @endif
             @if ($upi)
-                <div>
+                <div class="paper__upi">
                     <h3>Pay by UPI</h3>
                     <dl>@foreach ($upi as $label => $value) <dt>{{ $label }}</dt><dd>{{ $value }}</dd> @endforeach</dl>
                 </div>

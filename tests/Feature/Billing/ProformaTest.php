@@ -98,7 +98,7 @@ class ProformaTest extends AdminTestCase
         $this->assertSame(['CGST' => 794.88, 'SGST' => 794.88], $proforma->taxes());
 
         $this->get("/proformas/{$proforma->uid}")->assertOk()
-            ->assertSee('M/s. BNI Q Chapter')->assertSee('GSTIN: 33DOKPR5517E1ZV')->assertDontSee('PAN:')->assertSee('15 D')
+            ->assertSee('M/s. BNI Q Chapter')->assertSee('M/s. Zwork Technology')->assertSee('GSTIN: 33DOKPR5517E1ZV')->assertDontSee('PAN:')->assertSee('15 D')
             ->assertSee('₹8,832.00')->assertDontSee('data-blank-row')->assertSee('Seven Thousand Eighty Rupees Only')->assertSeeInOrder(['CGST 9%', '₹794.88', 'SGST 9%', '₹794.88', 'Discount', '-₹3,341.76', '₹7,080.00'])
             ->assertSee('123456789012')->assertSee('UPI QR code');
         // Bank details are not readable in the database.

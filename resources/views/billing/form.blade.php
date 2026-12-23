@@ -4,7 +4,7 @@
 @section('subtitle', $document->exists ? $branch->name : 'For ' . $branch->name . '. The number is given when you save.')
 
 @push('styles')
-    <link href="{{ asset('assets/css/invoice.css') }}?v=13" rel="stylesheet">
+    <link href="{{ asset('assets/css/invoice.css') }}?v=14" rel="stylesheet">
 @endpush
 @push('scripts')
     <script src="{{ asset('assets/js/invoice.js') }}?v=4" defer></script>

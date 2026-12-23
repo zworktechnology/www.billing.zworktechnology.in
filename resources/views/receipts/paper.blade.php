@@ -25,7 +25,7 @@
     <div class="paper__parties">
         <div>
             <h3>Received by</h3>
-            <p class="paper__name">{{ $seller['name'] }}</p>
+            <p class="paper__name">M/s. {{ $seller['name'] }}</p>
             <p>{{ $seller['address'] }}</p>
             @if ($gst && $seller['gstin']) <p>GSTIN: {{ $seller['gstin'] }}</p> @endif
         </div>

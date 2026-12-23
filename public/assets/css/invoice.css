@@ -155,10 +155,14 @@
 .paper__sum dl .paper__paid { padding-top: 11px; }
 .paper__net dt { color: var(--ink); font-weight: 600; }
 
-.paper__pay { display: flex; gap: 40px; align-items: flex-start; padding: 18px 20px; border: 1px solid var(--line); border-radius: 8px; break-inside: avoid; }
+.paper__pay { display: flex; gap: 32px; align-items: flex-start; padding: 18px 20px; border: 1px solid var(--line); border-radius: 8px; break-inside: avoid; }
 .paper__pay dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; }
 .paper__pay dt { color: var(--soft); white-space: nowrap; }
 .paper__pay dd { font-weight: 500; overflow-wrap: anywhere; }
+/* The bank gives way first, so a UPI ID stays on one line. Only a very long one breaks. */
+.paper__pay > div { flex: 1; min-width: 0; }
+.paper__pay > .paper__upi { flex: none; max-width: 40%; }
+.paper__pay > .paper__upi:first-child { max-width: 80%; }
 .paper__pay .paper__qr { flex: none; width: 84px; margin-left: auto; color: var(--soft); font-size: 10.5px; text-align: center; }
 .paper__qr svg { display: block; width: 84px; height: 84px; margin-bottom: 7px; }
 
