@@ -133,6 +133,8 @@ class ReceiptTest extends AdminTestCase
         $this->assertSame([$this->branch->id, '5000.00'], [$this->customer->old_balance_branch_id, $this->customer->old_balance]);
 
         $this->get($page)->assertSeeInOrder(['Invoiced', '₹10,000.00', 'Balance due', '₹15,000.00', '1 unpaid invoice, old balance ₹5,000.00']);
+        $this->get('/customers')->assertOk()->assertSeeInOrder(['Balance due', 'Asha Traders', '₹15,000.00'])->assertDontSee('Old balance');
+        $this->get('/vendors')->assertOk()->assertDontSee('Balance due');
         $this->get('/payment-receipts')->assertSeeInOrder(['To receive', '₹15,000.00', 'old balance ₹5,000.00']);
         $this->get('/home')->assertOk()->assertSee('old balance ₹5,000.00');
         $this->get('/payment-receipts/create')->assertOk()->assertSee('₹15,000.00 to pay')->assertSee('"number":"Old balance"', false);
@@ -142,6 +144,7 @@ class ReceiptTest extends AdminTestCase
         $second = $this->pay('4000');
         $this->assertSame([[null, '2000.00', '0.00'], [$bill->id, '2000.00', '8000.00']], $second->allocations->map(fn ($a) => [$a->invoice_id, $a->amount, $a->balance])->all());
         $this->assertSame([0.0, 8000.0], [$this->customer->oldBalanceDue(), $bill->fresh()->balance()]);
+        $this->get('/customers')->assertSeeInOrder(['Asha Traders', '₹8,000.00']);
 
         $this->get("/payment-receipts/{$second->uid}")->assertOk()->assertSeeInOrder(['Old balance', '30 Nov 2026', '₹5,000.00', '₹0.00', '₹2,000.00', $bill->number]);
         $this->get("/payment-receipts/{$second->uid}/edit")->assertOk()->assertSee('"number":"Old balance"', false);

@@ -125,6 +125,12 @@ abstract class Invoice extends SalesDocument
         return round((float) $query->sum(DB::raw('net - '.self::RECEIVED)), 2);
     }
 
+    /** The same sum as a column, for use inside another query. */
+    public function scopeSelectOutstanding(Builder $query): void
+    {
+        $query->selectRaw('coalesce(sum(net - '.self::RECEIVED.'), 0)');
+    }
+
     public function received(): float
     {
         return round((float) ($this->attributes['received'] ?? $this->payments()->sum('amount')), 2);

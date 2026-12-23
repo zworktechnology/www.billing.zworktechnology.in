@@ -1,4 +1,5 @@
 @extends('layouts.app')
+@use('App\Support\Money')
 
 @section('title', ucfirst($module))
 @section('subtitle', $everywhere ? 'All branches.' : ($branch ? 'Used in ' . $branch->name . '.' : 'Add a branch first.'))
@@ -51,7 +52,7 @@
             </div>
         @else
             <div class="table-responsive">
-                <table class="data-table">
+                <table class="data-table {{ $isVendor ? '' : 'data-table--tight' }}">
                     <thead>
                         <tr>
                             <th scope="col">{{ ucfirst($type) }}</th>
@@ -59,6 +60,7 @@
                             <th scope="col">GST</th>
                             <th scope="col">Location</th>
                             <th scope="col">Branches</th>
+                            @unless ($isVendor) <th scope="col" class="num">Balance due</th> @endunless
                             <th scope="col">Status</th>
                             <th scope="col" class="actions"><span class="visually-hidden">Actions</span></th>
                         </tr>
@@ -89,6 +91,11 @@
                                         @if ($party->branches->count() > 3) <span class="text-muted">+{{ $party->branches->count() - 3 }}</span> @endif
                                     </span>
                                 </td>
+                                @unless ($isVendor)
+                                    <td class="num">
+                                        <span class="money {{ round($party->bills_due + $party->old_due, 2) > 0 ? 'cell-title' : 'text-muted' }}">{{ Money::inr(round($party->bills_due + $party->old_due, 2)) }}</span>
+                                    </td>
+                                @endunless
                                 <td><span class="chip {{ $party->is_active ? 'chip--ok' : 'chip--muted' }}">{{ $party->is_active ? 'Active' : 'Inactive' }}</span></td>
                                 <td class="actions">
                                     <a href="{{ route($module . '.show', $party) }}" class="icon-btn-sm" title="View" aria-label="View {{ $party->displayName() }}"><i class="ri-eye-line"></i></a>

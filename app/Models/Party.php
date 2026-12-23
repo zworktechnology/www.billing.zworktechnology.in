@@ -110,6 +110,19 @@ class Party extends Model
         return round((float) self::owingOldBalance($branch)->sum(DB::raw('old_balance - '.self::OLD_PAID)), 2);
     }
 
+    /**
+     * Loads what each customer still owes in all branches: bills_due and old_due.
+     *
+     * @param  list<string>  $types  the kinds of invoices to count
+     */
+    public function scopeWithBalance(Builder $query, array $types): void
+    {
+        $query->select('parties.*')
+            ->selectSub(Bill::selectOutstanding()->whereColumn('invoices.party_id', 'parties.id')->whereIn('type', $types)->whereNull('cancelled_at'), 'bills_due')
+            ->selectRaw('case when old_balance is null then 0 else old_balance - '.self::OLD_PAID.' end as old_due')
+            ->withCasts(['bills_due' => 'float', 'old_due' => 'float']);
+    }
+
     /** The payments made for the old balance, without cancelled receipts. */
     public function oldBalancePayments(): Builder
     {

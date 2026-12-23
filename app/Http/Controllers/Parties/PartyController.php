@@ -110,6 +110,7 @@ abstract class PartyController extends Controller implements HasMiddleware
             'status' => $status,
             'counts' => ['' => $scope()->count(), 'active' => $scope()->where('is_active', true)->count(), 'inactive' => $scope()->where('is_active', false)->count()],
             'parties' => $scope()->with('branches:id,name,code')
+                ->when(static::TYPE === 'customer', fn ($q) => $q->withBalance($this->billTypes()))
                 ->search($request->query('q'))
                 ->when($status, fn ($q) => $q->where('is_active', $status === 'active'))
                 ->orderByRaw('coalesce(company_name, name)')->orderBy('id')
@@ -230,7 +231,7 @@ abstract class PartyController extends Controller implements HasMiddleware
      */
     private function money(Party $party): array
     {
-        $types = array_map(fn ($model) => $model::DOCUMENT, array_filter([TaxInvoice::class, NonTaxInvoice::class], fn ($model) => Gate::allows($model::MODULE.'.view')));
+        $types = $this->billTypes();
         $bills = fn () => Bill::whereBelongsTo($party)->whereIn('type', $types)->whereNull('cancelled_at');
         $received = (float) $party->receipts()->whereNull('cancelled_at')->sum('amount');
         $used = (float) ReceiptAllocation::whereHas('receipt', fn ($q) => $q->whereBelongsTo($party)->whereNull('cancelled_at'))->sum('amount');
@@ -247,6 +248,12 @@ abstract class PartyController extends Controller implements HasMiddleware
             'unpaid' => $bills()->open()->count(),
             'advance' => $all ? round($received - $used, 2) : 0.0,
         ];
+    }
+
+    /** The kinds of invoices this user may see. @return list<string> */
+    private function billTypes(): array
+    {
+        return array_values(array_map(fn ($model) => $model::DOCUMENT, array_filter([TaxInvoice::class, NonTaxInvoice::class], fn ($model) => Gate::allows($model::MODULE.'.view'))));
     }
 
     /** What was spent on a customer, or paid to a vendor. */
