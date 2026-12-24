@@ -70,11 +70,11 @@ class Domain extends Model
         $query->with(['bills.invoice' => $paid, 'bills.proforma.taxInvoices' => $paid, 'bills.proforma.nonTaxInvoices' => $paid]);
     }
 
-    /** The newest bill of each renewal, once when one bill is for both. @return Collection<int, DomainBill> */
+    /** The newest bill of each renewal, once when one bill is for both, or when both were marked by hand and are equally paid. @return Collection<int, DomainBill> */
     public function lastBills(): Collection
     {
         return $this->bills->filter->counts()->unique('service')
-            ->unique(fn (DomainBill $b) => $b->payable()?->uid ?? $b->bill_number ?? $b->uid)->filter->paymentVisible()->values()->toBase();
+            ->unique(fn (DomainBill $b) => $b->payable()?->uid ?? $b->bill_number ?? ($b->paid_on ? 'paid' : 'unpaid'))->filter->paymentVisible()->values()->toBase();
     }
 
     /** Whether a bill for one of its renewals still has to be paid, also an older one. */

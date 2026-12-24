@@ -228,6 +228,16 @@ class DomainTest extends AdminTestCase
         $this->assertNull($hand->fresh()->paid_on);
         $this->patch("{$url}/billed/{$domain->bills()->where('service', 'domain')->sole()->uid}")->assertNotFound();
 
+        // Two marks without a number are shown once, unless only one of them is paid.
+        $other = $this->add(['name' => 'bala.com', 'domain_day' => 26, 'domain_month' => 12, 'server_day' => 26, 'server_month' => 12]);
+        foreach (['domain', 'server'] as $service) {
+            $other->bills()->create(['service' => $service, 'due_date' => '2026-12-26', 'paid_on' => '2026-12-24']);
+        }
+        $this->assertCount(1, $other->fresh()->lastBills());
+        $this->assertSame(1, substr_count($this->get('/domains?q=bala')->assertOk()->getContent(), 'Marked by hand'));
+        $other->bills()->first()->update(['paid_on' => null]);
+        $this->assertCount(2, $other->fresh()->lastBills());
+
         // Without the invoices, no word about their payments.
         $this->actingAs($this->userWith('domains.view'));
         $this->get($url)->assertOk()->assertSee('HB-77')->assertDontSee('chip--ok">Paid', false);
