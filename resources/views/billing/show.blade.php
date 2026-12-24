@@ -24,8 +24,6 @@
         'Amount' => $document->with_tax ? Money::inr($document->amount) : null,
         ...array_map(Money::inr(...), $document->taxes()),
         'Discount' => (float) $document->discount ? Money::inr($document->discount) : null,
-        'Received' => $payments->isNotEmpty() ? Money::inr($document->received()) : null,
-        'Balance due' => $payments->isNotEmpty() ? Money::inr($document->balance()) : null,
         'Date' => $document->invoice_date->format('d M Y'),
         $document::DEADLINE[1] => $document->deadline()?->format('d M Y'),
         'Branch' => $document->branch->name,
@@ -91,11 +89,27 @@
             @if ($payments->isNotEmpty())
                 <section class="panel">
                     <div class="panel__head"><h2 class="panel__title">Payments</h2></div>
-                    <dl class="fy-facts">
-                        @foreach ($payments as $payment)
-                            <div><dt>@can('payment-receipts.view') <a href="{{ DocumentLink::to('show', $payment->receipt) }}">{{ $payment->receipt->number }}</a> @else {{ $payment->receipt->number }} @endcan <small class="d-block">{{ $payment->receipt->receipt_date->format('d M Y') }}</small></dt><dd>{{ Money::inr($payment->amount) }}</dd></div>
-                        @endforeach
-                    </dl>
+                    <div class="panel__body">
+                        <ul class="rows pay-rows">
+                            @foreach ($payments as $payment)
+                                <li>
+                                    <span class="tone tone--ok" aria-hidden="true"><i class="ri-hand-coin-line"></i></span>
+                                    <div class="rows__main">
+                                        @can('payment-receipts.view') <a href="{{ DocumentLink::to('show', $payment->receipt) }}" class="cell-title">{{ $payment->receipt->number }}</a> @else <span class="cell-title">{{ $payment->receipt->number }}</span> @endcan
+                                        <span class="cell-sub">{{ $payment->receipt->receipt_date->format('d M Y') }}, {{ $payment->receipt->methodLabel() }}</span>
+                                    </div>
+                                    <strong class="pay-rows__sum">{{ Money::inr($payment->amount) }}</strong>
+                                </li>
+                            @endforeach
+                        </ul>
+                        <div class="pay-total">
+                            <div class="pay-total__bar" aria-hidden="true"><span style="width: {{ min(100, round($document->received() / max((float) $document->net, 0.01) * 100, 1)) }}%"></span></div>
+                            <dl>
+                                <div><dt>Received</dt><dd>{{ Money::inr($document->received()) }}</dd></div>
+                                <div><dt>Balance due</dt><dd>{{ Money::inr($document->balance()) }}</dd></div>
+                            </dl>
+                        </div>
+                    </div>
                 </section>
             @endif
 

@@ -4,7 +4,7 @@
 @section('subtitle', $receipt->exists ? 'Payment receipt of ' . $branch->name . '. The number and customer stay the same.' : 'For ' . $branch->name . '. The number is given when you save.')
 
 @push('styles')
-    <link href="{{ asset('assets/css/invoice.css') }}?v=14" rel="stylesheet">
+    <link href="{{ asset('assets/css/invoice.css') }}?v=15" rel="stylesheet">
 @endpush
 @push('scripts')
     <script src="{{ asset('assets/js/receipt.js') }}?v=2" defer></script>

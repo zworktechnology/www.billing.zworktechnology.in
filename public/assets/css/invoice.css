@@ -76,6 +76,18 @@
 .inv-side { display: grid; gap: 16px; min-width: 0; }
 .inv-side .panel { margin: 0; }
 .inv-side .fy-facts { padding-top: 8px; }
+.pay-rows > li { padding: 12px 0; }
+.pay-rows .tone { width: 36px; height: 36px; font-size: 16px; }
+.pay-rows .cell-title { overflow-wrap: anywhere; }
+.pay-rows__sum { flex: none; color: var(--a-text); font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (min-width: 1200px) and (max-width: 1440px) { .pay-rows .tone { display: none; } } /* the side is narrow here */
+.pay-total { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--a-border); }
+.pay-total__bar { height: 6px; overflow: hidden; border-radius: 6px; background: var(--a-border); }
+.pay-total__bar span { display: block; height: 100%; border-radius: inherit; background: var(--a-ok); }
+.pay-total dl { display: flex; gap: 16px; justify-content: space-between; margin: 12px 0 0; }
+.pay-total dl > div:last-child { text-align: right; }
+.pay-total dt { color: var(--a-muted); font-size: 12px; font-weight: 400; }
+.pay-total dd { margin: 0; color: var(--a-text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .paper-frame { min-width: 0; }
 
 /* ---------- The A4 page (210 x 297 mm) ---------- */

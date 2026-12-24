@@ -50,13 +50,25 @@
 
             <section class="panel">
                 <div class="panel__head"><h2 class="panel__title">{{ $receipt->cancelled_at ? 'Was used for' : 'Used for' }}</h2></div>
-                <dl class="fy-facts">
-                    @foreach ($receipt->allocations as $part)
-                        <div><dt>@if ($part->invoice && ! $part->invoice->trashed() && auth()->user()->can($part->invoice::MODULE . '.view')) <a href="{{ DocumentLink::to('show', $part->invoice) }}">{{ $part->invoice->number }}</a> @else {{ $part->label() }} @endif</dt><dd>{{ Money::inr($part->amount) }}</dd></div>
-                    @endforeach
-                    @if ($receipt->advance() > 0) <div><dt>Kept as advance</dt><dd>{{ Money::inr($receipt->advance()) }}</dd></div> @endif
-                    @if ($receipt->cancelled_at && $receipt->allocations->isEmpty()) <div><dt>No invoice</dt><dd>—</dd></div> @endif
-                </dl>
+                <div class="panel__body">
+                    <ul class="rows pay-rows">
+                        @foreach ($receipt->allocations as $part)
+                            <li>
+                                <span class="tone tone--muted" aria-hidden="true"><i class="ri-bill-line"></i></span>
+                                <div class="rows__main">@if ($part->invoice && ! $part->invoice->trashed() && auth()->user()->can($part->invoice::MODULE . '.view')) <a href="{{ DocumentLink::to('show', $part->invoice) }}" class="cell-title">{{ $part->invoice->number }}</a> @else <span class="cell-title">{{ $part->label() }}</span> @endif</div>
+                                <strong class="pay-rows__sum">{{ Money::inr($part->amount) }}</strong>
+                            </li>
+                        @endforeach
+                        @if ($receipt->advance() > 0)
+                            <li>
+                                <span class="tone tone--info" aria-hidden="true"><i class="ri-wallet-3-line"></i></span>
+                                <div class="rows__main"><span class="cell-title">Kept as advance</span></div>
+                                <strong class="pay-rows__sum">{{ Money::inr($receipt->advance()) }}</strong>
+                            </li>
+                        @endif
+                        @if ($receipt->cancelled_at && $receipt->allocations->isEmpty()) <li class="text-muted">No invoice</li> @endif
+                    </ul>
+                </div>
             </section>
 
             @if ($receipt->notes)

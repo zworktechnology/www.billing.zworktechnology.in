@@ -104,7 +104,7 @@ class ReceiptTest extends AdminTestCase
 
         $this->get("/payment-receipts/{$second->uid}")->assertOk()
             ->assertSeeInOrder(['Payment Receipt', 'PR-2627-1226-002', '22 Dec 2026', 'UPI', 'UTR123', '₹20,000.00', 'Received from', 'Asha Traders', $two->number, '₹13,000.00', '₹0.00', '₹10,000.00', $three->number, '₹30,000.00', '₹20,000.00', '₹10,000.00', 'Twenty Thousand Rupees Only', 'computer generated receipt'], false);
-        $this->get("/tax-invoices/{$two->uid}")->assertOk()->assertSeeInOrder(['Total', '₹13,000.00', 'Balance due', '₹0.00', 'Payments', 'PR-2627-1226-001', '₹3,000.00', 'PR-2627-1226-002', '₹10,000.00'], false)
+        $this->get("/tax-invoices/{$two->uid}")->assertOk()->assertSeeInOrder(['Total', '₹13,000.00', 'Payments', 'PR-2627-1226-001', '₹3,000.00', 'PR-2627-1226-002', '₹10,000.00', 'Received', '₹13,000.00', 'Balance due', '₹0.00'], false)
             ->assertDontSee('Record payment')->assertDontSee('Cancel this invoice');
         $this->get("/tax-invoices/{$three->uid}")->assertSee('Record payment');
         $this->get('/tax-invoices')->assertSeeInOrder(['To receive', '₹20,000.00', '1 unpaid invoice'])->assertSee('Part paid');
