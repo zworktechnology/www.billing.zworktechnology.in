@@ -7,9 +7,11 @@ use App\Models\Branch;
 use App\Models\Domain;
 use App\Models\DomainBill;
 use App\Models\FinancialYear;
+use App\Models\Invoice;
 use App\Models\NonTaxInvoice;
 use App\Models\Party;
 use App\Models\Proforma;
+use App\Models\SalesDocument;
 use App\Models\TaxInvoice;
 use App\Services\Auth\AuthLogger;
 use App\Services\CurrentBranch;
@@ -20,6 +22,7 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -30,7 +33,7 @@ class DomainController extends Controller implements HasMiddleware
 {
     private const PER_PAGE = 20;
 
-    public const FILTERS = ['' => 'All', 'due' => 'To bill now', 'stopped' => 'Stopped'];
+    public const FILTERS = ['' => 'All', 'due' => 'To bill now', 'unpaid' => 'Not paid', 'stopped' => 'Stopped'];
 
     public function __construct(private readonly AuthLogger $log, private readonly CurrentBranch $current) {}
 
@@ -39,7 +42,7 @@ class DomainController extends Controller implements HasMiddleware
         return [
             new Middleware('permission:domains.view', only: ['index', 'show', 'bill']),
             new Middleware('permission:domains.create', only: ['create', 'store']),
-            new Middleware('permission:domains.update', only: ['edit', 'update', 'mark', 'unmark']),
+            new Middleware('permission:domains.update', only: ['edit', 'update', 'mark', 'unmark', 'paid']),
             new Middleware('permission:domains.delete', only: ['destroy']),
         ];
     }
@@ -49,14 +52,15 @@ class DomainController extends Controller implements HasMiddleware
     {
         $branch = $this->current->get($request->user());
         $only = $request->query('branch') === 'this' && $branch;
-        $filter = in_array($request->query('show'), ['due', 'stopped'], true) ? $request->query('show') : '';
+        $filter = is_string($request->query('show')) && isset(self::FILTERS[$request->query('show')]) ? $request->query('show') : '';
         $all = Domain::query()->when($only, fn ($q) => $q->where('branch_id', $branch->id))
             ->search(is_string($request->query('q')) ? $request->query('q') : null)
-            ->withBills()->with(['party', 'branch:id,code,name'])->get()->toBase();
+            ->withPayments()->with(['party', 'branch:id,code,name'])->get()->toBase();
 
         $groups = [
             '' => $all->sortBy(fn (Domain $d) => [! $d->is_active, $d->soonest()]),
             'due' => $all->filter(fn (Domain $d) => $d->toBill() !== [])->sortBy(fn (Domain $d) => $d->soonest()),
+            'unpaid' => $all->filter->hasUnpaidBill()->sortBy(fn (Domain $d) => $d->soonest()),
             'stopped' => $all->where('is_active', false),
         ];
         $page = LengthAwarePaginator::resolveCurrentPage();
@@ -72,9 +76,16 @@ class DomainController extends Controller implements HasMiddleware
 
     public function show(Domain $domain): View
     {
-        $domain->load(['party', 'branch', 'bills.proforma', 'bills.invoice', 'bills.creator:id,name']);
+        $domain = Domain::withPayments()->with(['party', 'branch', 'bills.creator:id,name'])->findOrFail($domain->id);
 
-        return view('domains.show', ['domain' => $domain, 'types' => $this->types($domain), 'toBill' => array_keys($domain->toBill())]);
+        $toBill = array_keys($domain->toBill());
+
+        return view('domains.show', [
+            'domain' => $domain,
+            'types' => $this->types($domain),
+            'toBill' => $toBill,
+            'payable' => $toBill && request()->user()->can('domains.update') ? $this->documents($domain) : collect(),
+        ]);
     }
 
     public function create(Request $request): View|RedirectResponse
@@ -133,16 +144,54 @@ class DomainController extends Controller implements HasMiddleware
         return redirect()->route("{$module}.create", ['domain' => $domain->uid, 'services' => $services]);
     }
 
-    /** For a renewal that was billed outside this software, or that needs no bill. */
+    /** For renewals that are on a bill already: one of this customer's bills, or the number of one made outside this software. */
     public function mark(Request $request, Domain $domain): RedirectResponse
     {
-        $data = $request->validate(['service' => ['required', Rule::in($domain->services())], 'due' => ['required', 'date_format:Y-m-d']]);
+        $data = $request->validate([
+            'renew' => ['required', 'array:'.implode(',', $domain->services())],
+            'renew.*' => ['required', 'date_format:Y-m-d'],
+            'bill' => ['required', 'string'],
+            'bill_number' => ['nullable', 'required_if:bill,other', 'string', 'max:60'],
+            'paid' => ['nullable', 'boolean'],
+        ], [
+            'renew.*' => 'Choose what was billed: domain, server or both.',
+            'bill.*' => 'Choose the bill.',
+            'bill_number.required_if' => 'Enter the number on the bill.',
+        ]);
 
-        $marked = DB::transaction(function () use ($request, $domain, $data) {
+        $document = $data['bill'] === 'other' ? null : $this->documents($domain)->firstWhere('uid', $data['bill']);
+
+        if (! $document && $data['bill'] !== 'other') {
+            throw ValidationException::withMessages(['bill' => 'This bill was cancelled, deleted or belongs to another customer. Choose another one.']);
+        }
+
+        $marked = DB::transaction(function () use ($request, $domain, $data, $document) {
             $locked = Domain::lockForUpdate()->findOrFail($domain->id);
 
-            return $locked->nextDue($data['service'])->format('Y-m-d') === $data['due']
-                && $locked->bills()->updateOrCreate(['service' => $data['service'], 'due_date' => CarbonImmutable::parse($data['due'])], ['proforma_id' => null, 'invoice_id' => null, 'created_by' => $request->user()->id]);
+            foreach ($data['renew'] as $service => $day) {
+                if ($locked->nextDue($service)->format('Y-m-d') !== $day) {
+                    return false;
+                }
+
+                // Last year's bill, chosen by mistake.
+                $before = $document ? $locked->bills->first(fn (DomainBill $b) => $b->service === $service && $b->document()?->uid === $document->uid) : null;
+
+                if ($before) {
+                    throw ValidationException::withMessages(['bill' => "{$document->number} is already used for the {$service} renewal of {$before->due_date->format('d M Y')}."]);
+                }
+            }
+
+            foreach ($data['renew'] as $service => $day) {
+                $locked->bills()->updateOrCreate(['service' => $service, 'due_date' => CarbonImmutable::parse($day)], [
+                    'proforma_id' => $document instanceof Proforma ? $document->id : null,
+                    'invoice_id' => $document instanceof Invoice ? $document->id : null,
+                    'bill_number' => $document ? null : $data['bill_number'],
+                    'paid_on' => ! $document && $request->boolean('paid') ? today() : null,
+                    'created_by' => $request->user()->id,
+                ]);
+            }
+
+            return true;
         });
 
         if (! $marked) {
@@ -151,13 +200,27 @@ class DomainController extends Controller implements HasMiddleware
 
         $this->log->record('domain.marked_billed', $request->user(), ['name' => $domain->name]);
 
-        return redirect()->route('domains.show', $domain)->with('success', Domain::SERVICES[$data['service']].' renewal of '.CarbonImmutable::parse($data['due'])->format('d M Y').' marked as billed.');
+        return redirect()->route('domains.show', $domain)->with('success', Domain::names(array_keys($data['renew'])).' renewal is on bill '.($document?->number ?? $data['bill_number']).'.');
     }
 
-    /** Takes back a mark made by hand. */
-    public function unmark(Domain $domain, DomainBill $bill): RedirectResponse
+    /** Marks a bill made outside this software as paid, or takes that back. Other bills are paid with a payment receipt. */
+    public function paid(Domain $domain, DomainBill $bill): RedirectResponse
     {
         abort_unless($bill->domain_id === $domain->id && $bill->byHand(), 404);
+        $paid = $bill->paid_on ? null : today();
+
+        // One bill for both the domain and the server is paid once.
+        $domain->bills()->whereNull('proforma_id')->whereNull('invoice_id')
+            ->where(fn ($q) => $q->whereKey($bill->id)->when($bill->bill_number, fn ($w, $number) => $w->orWhere('bill_number', $number)))
+            ->update(['paid_on' => $paid]);
+
+        return redirect()->route('domains.show', $domain)->with('success', $paid ? 'Marked as paid.' : 'Marked as not paid.');
+    }
+
+    /** Takes a bill off a renewal. The bill itself stays. */
+    public function unmark(Domain $domain, DomainBill $bill): RedirectResponse
+    {
+        abort_unless($bill->domain_id === $domain->id, 404);
         $bill->delete();
 
         return redirect()->route('domains.show', $domain)->with('success', 'The renewal has to be billed again.');
@@ -172,6 +235,14 @@ class DomainController extends Controller implements HasMiddleware
         $models = $gst ? [TaxInvoice::class, NonTaxInvoice::class, Proforma::class] : [NonTaxInvoice::class, Proforma::class];
 
         return collect($models)->filter(fn ($m) => request()->user()->can($m::MODULE.'.create'))->mapWithKeys(fn ($m) => [$m::MODULE => $m::LABEL])->all();
+    }
+
+    /** This customer's bills that this person may see, newest first. A proforma that became an invoice is left out. @return Collection<int, SalesDocument> */
+    private function documents(Domain $domain): Collection
+    {
+        return collect([TaxInvoice::class, NonTaxInvoice::class, Proforma::class])->filter(fn ($m) => request()->user()->can($m::MODULE.'.view'))
+            ->flatMap(fn ($m) => $m::where('party_id', $domain->party_id)->whereNull('cancelled_at')->get())
+            ->reject(fn (SalesDocument $d) => $d->invoice() !== null)->sortByDesc(fn (SalesDocument $d) => [$d->invoice_date, $d->id])->values();
     }
 
     private function form(Domain $domain, Branch $branch): View

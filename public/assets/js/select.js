@@ -32,6 +32,7 @@
         $select.select2({
             theme: 'app',
             width: '100%',
+            dropdownParent: $(select.closest('.modal') || document.body), /* a window keeps the cursor inside itself */
             minimumResultsForSearch: 0,
             matcher: matcher,
             templateResult: row,

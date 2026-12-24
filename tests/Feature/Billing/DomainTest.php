@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Billing;
 
+use App\Models\BankAccount;
 use App\Models\Branch;
 use App\Models\Domain;
 use App\Models\FinancialYear;
@@ -128,8 +129,9 @@ class DomainTest extends AdminTestCase
     {
         $domain = $this->add(['domain_day' => 5, 'domain_month' => 1, 'server_day' => 29, 'server_month' => 2]);
         $this->assertSame('2027-02-28', $this->next($domain, 'server'));
-        $this->post("/domains/{$domain->uid}/billed", ['service' => 'domain', 'due' => '2027-01-05'])->assertSessionHas('success');
-        $this->post("/domains/{$domain->uid}/billed", ['service' => 'domain', 'due' => '2027-01-05'])->assertSessionHas('warning');
+        $this->post("/domains/{$domain->uid}/billed", ['renew' => ['domain' => '2027-01-05'], 'bill' => 'other', 'bill_number' => 'HB-77'])->assertSessionHas('success');
+        $this->get("/domains/{$domain->uid}")->assertOk()->assertSee('HB-77');
+        $this->post("/domains/{$domain->uid}/billed", ['renew' => ['domain' => '2027-01-05'], 'bill' => 'other', 'bill_number' => 'HB-77'])->assertSessionHas('warning');
         $this->assertSame('2028-01-05', $this->next($domain, 'domain'));
 
         // A small correction is still the renewal that was billed.
@@ -149,6 +151,87 @@ class DomainTest extends AdminTestCase
         $this->get('/domains?show=stopped')->assertSee('asha.com');
         $this->put("/domains/{$domain->uid}", $this->input(['domain_day' => 10, 'domain_month' => 3, 'is_active' => 1]));
         $this->assertSame('2030-03-10', $this->next($domain, 'domain'));
+    }
+
+    public function test_already_billed_asks_for_the_bill_and_links_it(): void
+    {
+        $domain = $this->add(['domain_day' => 26, 'domain_month' => 12, 'server_day' => 26, 'server_month' => 12]);
+        $both = ['domain' => '2026-12-26', 'server' => '2026-12-26'];
+        $item = ['items' => [['description' => 'Renewal', 'hsn' => '998313', 'quantity' => '1', 'unit' => 'Y', 'rate' => '1000', 'tax_rate' => '18']]];
+        $make = fn (Party $p) => $this->post('/tax-invoices', $item + ['branch' => $this->branch->uid, 'customer' => $p->uid, 'invoice_date' => '2026-12-24'])->assertSessionHasNoErrors();
+        $other = Party::factory()->create(['company_name' => 'Bala Stores']);
+        $other->branches()->sync([$this->branch->id]);
+        $make($this->customer);
+        $make($other);
+        [$mine, $theirs] = TaxInvoice::orderBy('id')->get()->all();
+        $url = "/domains/{$domain->uid}";
+        $mark = fn (array $data) => $this->from($url)->post("{$url}/billed", $data);
+
+        $this->get($url)->assertOk()->assertSee('Bill number')->assertSee($mine->uid)->assertDontSee($theirs->uid);
+        $mark(['renew' => $both])->assertRedirect($url)->assertSessionHasErrors('bill');
+        $this->get($url)->assertSee('data-open', false)->assertSee('Choose the bill.');
+        $mark(['bill' => $mine->uid])->assertSessionHasErrors('renew');
+        $mark(['renew' => ['x' => '2026-12-26'], 'bill' => $mine->uid])->assertSessionHasErrors('renew');
+        $mark(['renew' => $both, 'bill' => 'other'])->assertSessionHasErrors('bill_number');
+        $mark(['renew' => $both, 'bill' => $theirs->uid])->assertSessionHasErrors('bill');
+        $this->assertSame(0, $domain->bills()->count());
+
+        $mark(['renew' => $both, 'bill' => $mine->uid])->assertSessionHasNoErrors()->assertSessionHas('success');
+        $this->assertSame([[$mine->id, $mine->id], []], [$domain->bills()->pluck('invoice_id')->all(), $domain->fresh()->toBill()]);
+        $this->get($url)->assertOk()->assertSee(route('tax-invoices.show', $mine));
+
+        // It follows the bill, and last year's bill can't be used again.
+        $this->patch("/tax-invoices/{$mine->uid}/cancel");
+        $this->assertSame('2026-12-26', $this->next($domain, 'server'));
+        $this->patch("/tax-invoices/{$mine->uid}/restore");
+        $this->travelTo('2027-12-20');
+        $mark(['renew' => ['domain' => '2027-12-26'], 'bill' => $mine->uid])->assertSessionHasErrors('bill');
+
+        // Undo only takes the bill off.
+        $this->travelTo('2026-12-24');
+        $this->delete("{$url}/billed/{$domain->bills()->where('service', 'domain')->sole()->uid}")->assertSessionHas('success');
+        $this->assertSame(['domain'], array_keys($domain->fresh()->toBill()));
+        $this->assertNotNull($mine->fresh());
+    }
+
+    public function test_renewals_show_whether_the_bill_is_paid(): void
+    {
+        $domain = $this->add(['domain_day' => 26, 'domain_month' => 12, 'server_day' => 26, 'server_month' => 12]);
+        $url = "/domains/{$domain->uid}";
+        $bank = BankAccount::factory()->create();
+        $bank->branches()->sync([$this->branch->id]);
+        $pay = fn (string $amount) => $this->post('/payment-receipts', ['branch' => $this->branch->uid, 'customer' => $this->customer->uid, 'receipt_date' => '2026-12-24', 'account' => $bank->uid, 'method' => 'upi', 'amount' => $amount])->assertSessionHasNoErrors();
+
+        // A proforma has to become an invoice first; then the payments of that invoice count.
+        $this->bill($domain, ['domain' => '2026-12-26'], 'proformas', ['with_tax' => 0])->assertSessionHasNoErrors();
+        $this->get($url)->assertOk()->assertSee('No invoice yet');
+        $this->post('/non-tax-invoices', ['from' => Proforma::sole()->uid, 'branch' => $this->branch->uid, 'customer' => $this->customer->uid, 'invoice_date' => '2026-12-24',
+            'items' => [['description' => 'Renewal', 'quantity' => '1', 'unit' => 'Y', 'rate' => '1000']]])->assertSessionHasNoErrors();
+        $invoice = NonTaxInvoice::sole();
+        $this->get($url)->assertOk()->assertSeeInOrder([$invoice->number, 'Unpaid', '₹1,000.00 due', 'Record payment']);
+        $this->get('/domains?show=unpaid')->assertOk()->assertSeeInOrder(['asha.com', $invoice->number, 'Unpaid']);
+
+        $pay('400');
+        $this->get($url)->assertSeeInOrder(['Part paid', '₹600.00 due']);
+        $pay('600');
+        $this->get($url)->assertSee('chip--ok">Paid', false)->assertDontSee('Record payment');
+        $this->get('/domains?show=unpaid')->assertOk()->assertSee('Everything billed is paid');
+        $this->get('/domains')->assertOk()->assertSeeInOrder([$invoice->number, 'Paid']);
+
+        // A bill made outside this software is marked by hand.
+        $this->post("{$url}/billed", ['renew' => ['server' => '2026-12-26'], 'bill' => 'other', 'bill_number' => 'HB-77'])->assertSessionHas('success');
+        $this->get('/domains?show=unpaid')->assertSeeInOrder(['HB-77', 'Unpaid']);
+        $hand = $domain->bills()->where('service', 'server')->sole();
+        $this->patch("{$url}/billed/{$hand->uid}")->assertSessionHas('success');
+        $this->get('/domains?show=unpaid')->assertSee('Everything billed is paid');
+        $this->patch("{$url}/billed/{$hand->uid}");
+        $this->assertNull($hand->fresh()->paid_on);
+        $this->patch("{$url}/billed/{$domain->bills()->where('service', 'domain')->sole()->uid}")->assertNotFound();
+
+        // Without the invoices, no word about their payments.
+        $this->actingAs($this->userWith('domains.view'));
+        $this->get($url)->assertOk()->assertSee('HB-77')->assertDontSee('chip--ok">Paid', false);
+        $this->patch("{$url}/billed/{$hand->uid}")->assertForbidden();
     }
 
     public function test_the_form_is_checked(): void
@@ -181,7 +264,7 @@ class DomainTest extends AdminTestCase
         $this->actingAs($this->userWith('domains.view'));
         $this->get('/home')->assertOk()->assertSee('asha.com');
         $this->get("/domains/{$domain->uid}")->assertOk()->assertDontSee('Already billed')->assertDontSee('Make bill');
-        $this->post("/domains/{$domain->uid}/billed", ['service' => 'server', 'due' => '2027-01-03'])->assertForbidden();
+        $this->post("/domains/{$domain->uid}/billed", ['renew' => ['server' => '2027-01-03'], 'bill' => 'other', 'bill_number' => 'X'])->assertForbidden();
         $this->delete("/domains/{$domain->uid}")->assertForbidden();
     }
 }

@@ -63,6 +63,26 @@ class Domain extends Model
         $query->with(['bills.proforma:id,uid,number,cancelled_at', 'bills.invoice:id,uid,type,number,cancelled_at']);
     }
 
+    /** Loads the bills with what was paid on them. */
+    public function scopeWithPayments(Builder $query): void
+    {
+        $paid = fn ($q) => $q->withReceived();
+        $query->with(['bills.invoice' => $paid, 'bills.proforma.taxInvoices' => $paid, 'bills.proforma.nonTaxInvoices' => $paid]);
+    }
+
+    /** The newest bill of each renewal, once when one bill is for both. @return Collection<int, DomainBill> */
+    public function lastBills(): Collection
+    {
+        return $this->bills->filter->counts()->unique('service')
+            ->unique(fn (DomainBill $b) => $b->payable()?->uid ?? $b->bill_number ?? $b->uid)->filter->paymentVisible()->values()->toBase();
+    }
+
+    /** Whether a bill for one of its renewals still has to be paid, also an older one. */
+    public function hasUnpaidBill(): bool
+    {
+        return $this->bills->contains(fn (DomainBill $b) => $b->isUnpaid() && $b->paymentVisible());
+    }
+
     public function scopeSearch(Builder $query, ?string $term): void
     {
         $term = trim((string) $term);

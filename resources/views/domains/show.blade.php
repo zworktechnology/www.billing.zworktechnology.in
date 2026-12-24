@@ -1,6 +1,8 @@
 @extends('layouts.app')
 
 @use('App\Models\Domain')
+@use('App\Models\Invoice')
+@use('App\Support\Money')
 
 @section('title', $domain->name)
 @section('subtitle', $domain->party->displayName() . ', ' . $domain->branch->name)
@@ -33,12 +35,7 @@
                                 <div class="dash-side">@include('domains.when')</div>
                                 @can('domains.update')
                                     @if (in_array($service, $toBill, true))
-                                        <form method="POST" action="{{ route('domains.mark', $domain) }}">
-                                            @csrf
-                                            <input type="hidden" name="service" value="{{ $service }}">
-                                            <input type="hidden" name="due" value="{{ $domain->nextDue($service)->format('Y-m-d') }}">
-                                            <button type="submit" class="btn btn-outline btn-sm" data-confirm="Mark this {{ $service }} renewal as billed?" data-confirm-note="Use this when it was billed outside this software. The reminder goes away until next year." data-confirm-yes="Mark as billed">Already billed</button>
-                                        </form>
+                                        <button type="button" class="btn btn-outline btn-sm" data-bs-toggle="modal" data-bs-target="#already-billed" data-service="{{ $service }}">Already billed</button>
                                     @endif
                                 @endcan
                             </li>
@@ -54,32 +51,47 @@
                 @else
                     <div class="table-responsive mt-3">
                         <table class="data-table data-table--tight">
-                            <thead><tr><th scope="col">Renewal</th><th scope="col">Date</th><th scope="col">Bill</th><th scope="col">Made by</th><th scope="col" class="actions"><span class="visually-hidden">Actions</span></th></tr></thead>
+                            <thead><tr><th scope="col">Renewal</th><th scope="col">Date</th><th scope="col">Bill</th><th scope="col">Payment</th><th scope="col" class="actions"><span class="visually-hidden">Actions</span></th></tr></thead>
                             <tbody>
                                 @foreach ($domain->bills as $bill)
-                                    @php($document = $bill->document())
+                                    @php($document = $bill->payable())
                                     <tr>
                                         <td><span class="cell-title">{{ Domain::SERVICES[$bill->service] }}</span></td>
                                         <td class="text-nowrap">{{ $bill->due_date->format('d M Y') }}</td>
                                         <td>
                                             @if ($document)
-                                                @can($document::MODULE . '.view') <a href="{{ route($document::MODULE . '.show', $document) }}">{{ $document->number }}</a> @else {{ $document->number }} @endcan
-                                                @if ($document->cancelled_at) <span class="chip chip--muted">Cancelled</span> @endif
+                                                @can($document::MODULE . '.view') <a class="text-nowrap" href="{{ route($document::MODULE . '.show', $document) }}">{{ $document->number }}</a> @else {{ $document->number }} @endcan
                                             @else
-                                                {{ $bill->byHand() ? 'Marked by hand' : 'Deleted' }}
+                                                {{ $bill->byHand() ? $bill->bill_number ?? 'Marked by hand' : 'Deleted' }}
                                             @endif
                                         </td>
-                                        <td>{{ $bill->creator?->name ?? '—' }}</td>
-                                        <td class="actions">
-                                            @if ($bill->byHand())
-                                                @can('domains.update')
-                                                    <form method="POST" action="{{ route('domains.unmark', [$domain, $bill]) }}">
-                                                        @csrf
-                                                        @method('DELETE')
-                                                        <button type="submit" class="icon-btn-sm" title="Undo" aria-label="Undo, bill it again"><i class="ri-arrow-go-back-line"></i></button>
-                                                    </form>
-                                                @endcan
+                                        <td>
+                                            @if (($payment = $bill->payment()) && $bill->paymentVisible())
+                                                <span class="chip {{ $payment[1] }}">{{ $payment[0] }}</span>
+                                                @if ($document instanceof Invoice && $document->balance() > 0) <span class="cell-sub text-nowrap">{{ Money::inr($document->balance()) }} due</span> @endif
+                                            @else
+                                                —
                                             @endif
+                                        </td>
+                                        <td class="actions">
+                                            @if ($document instanceof Invoice && $document->balance() > 0 && $bill->paymentVisible())
+                                                @can('payment-receipts.create') <a href="{{ route('payment-receipts.create', ['customer' => $domain->party->uid]) }}" class="icon-btn-sm" title="Record payment" aria-label="Record payment for {{ $document->number }}"><i class="ri-hand-coin-line"></i></a> @endcan
+                                            @endif
+                                            @can('domains.update')
+                                                @if ($bill->byHand())
+                                                    <form method="POST" action="{{ route('domains.paid', [$domain, $bill]) }}">
+                                                        @csrf
+                                                        @method('PATCH')
+                                                        @php($text = $bill->paid_on ? 'Mark as not paid' : 'Mark as paid')
+                                                        <button type="submit" class="icon-btn-sm" title="{{ $text }}" aria-label="{{ $text }}"><i class="{{ $bill->paid_on ? 'ri-close-line' : 'ri-check-line' }}"></i></button>
+                                                    </form>
+                                                @endif
+                                                <form method="POST" action="{{ route('domains.unmark', [$domain, $bill]) }}">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="icon-btn-sm" title="Undo" aria-label="Undo, bill it again" data-confirm="Take the bill off this renewal?" data-confirm-note="You will be reminded of this renewal again. The bill itself is not deleted." data-confirm-yes="Take off"><i class="ri-arrow-go-back-line"></i></button>
+                                                </form>
+                                            @endcan
                                         </td>
                                     </tr>
                                 @endforeach
@@ -125,4 +137,10 @@
             </section>
         </div>
     </div>
+
+    @if ($toBill) @can('domains.update') @include('domains.already-billed') @endcan @endif
 @endsection
+
+@push('scripts')
+    <script src="{{ asset('assets/js/domain.js') }}?v=1" defer></script>
+@endpush

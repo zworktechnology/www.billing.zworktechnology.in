@@ -75,7 +75,7 @@
     {{-- Every <select class="form-select"> becomes a searchable dropdown; see select.js. Before the page's own scripts. --}}
     <script src="{{ asset('assets/libs/jquery/jquery.min.js') }}?v=3.7.1" defer></script>
     <script src="{{ asset('assets/libs/select2/select2.min.js') }}?v=4.2.0" defer></script>
-    <script src="{{ asset('assets/js/select.js') }}?v=5" defer></script>
+    <script src="{{ asset('assets/js/select.js') }}?v=6" defer></script>
     @stack('scripts')
 </body>
 

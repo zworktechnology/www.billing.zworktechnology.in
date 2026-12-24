@@ -134,6 +134,7 @@ Route::middleware(['auth', 'password.current', 'prevent-back-history'])->group(f
     // Domains and servers customers renew every year
     Route::get('domains/{domain}/bill', [DomainController::class, 'bill'])->name('domains.bill');
     Route::post('domains/{domain}/billed', [DomainController::class, 'mark'])->name('domains.mark');
+    Route::patch('domains/{domain}/billed/{bill}', [DomainController::class, 'paid'])->name('domains.paid');
     Route::delete('domains/{domain}/billed/{bill}', [DomainController::class, 'unmark'])->name('domains.unmark');
     Route::resource('domains', DomainController::class);
 

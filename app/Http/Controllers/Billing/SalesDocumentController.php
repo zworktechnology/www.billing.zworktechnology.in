@@ -434,6 +434,8 @@ abstract class SalesDocumentController extends Controller implements HasMiddlewa
             $domain->bills()->updateOrCreate(['service' => $service, 'due_date' => $due], [
                 'proforma_id' => $document instanceof Proforma ? $document->id : null,
                 'invoice_id' => $document instanceof Invoice ? $document->id : null,
+                'bill_number' => null,
+                'paid_on' => null,
                 'created_by' => $document->created_by,
             ]);
         }

@@ -43,7 +43,7 @@
         @if ($domains->isEmpty())
             <div class="empty empty--lg">
                 <i class="ri-global-line" aria-hidden="true"></i>
-                <strong>{{ match (true) { filled(request('q')) => 'Nothing found', $filter === 'due' => 'Nothing to bill now', $filter === 'stopped' => 'Nothing is stopped', default => 'No domains yet' } }}</strong>
+                <strong>{{ match (true) { filled(request('q')) => 'Nothing found', $filter === 'due' => 'Nothing to bill now', $filter === 'unpaid' => 'Everything billed is paid', $filter === 'stopped' => 'Nothing is stopped', default => 'No domains yet' } }}</strong>
                 <span>{{ filled(request('q')) || $filter ? 'Try another search or filter.' : 'Add a customer\'s domain or server with its renewal date.' }}</span>
             </div>
         @else
@@ -55,6 +55,7 @@
                             <th scope="col">Customer</th>
                             <th scope="col">Domain renewal</th>
                             <th scope="col">Server renewal</th>
+                            <th scope="col">Last bill</th>
                             <th scope="col">Branch</th>
                             <th scope="col" class="actions"><span class="visually-hidden">Actions</span></th>
                         </tr>
@@ -67,6 +68,13 @@
                                 @foreach (Domain::SERVICES as $service => $name)
                                     <td>@if (in_array($service, $domain->services(), true)) @include('domains.when') @else <span class="text-muted">Not with us</span> @endif</td>
                                 @endforeach
+                                <td>
+                                    @forelse ($domain->lastBills() as $bill)
+                                        <div @class(['mt-2' => ! $loop->first])><span class="d-block text-nowrap">{{ $bill->payable()?->number ?? $bill->bill_number ?? 'Marked by hand' }}</span><span class="chip {{ $bill->payment()[1] }}">{{ $bill->payment()[0] }}</span></div>
+                                    @empty
+                                        <span class="text-muted">—</span>
+                                    @endforelse
+                                </td>
                                 <td><span class="code-tag" title="{{ $domain->branch->name }}">{{ $domain->branch->code }}</span></td>
                                 <td class="actions">
                                     <a href="{{ route('domains.show', $domain) }}" class="icon-btn-sm" title="View" aria-label="View {{ $domain->name }}"><i class="ri-eye-line"></i></a>
