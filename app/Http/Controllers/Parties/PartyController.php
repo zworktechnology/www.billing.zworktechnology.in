@@ -211,6 +211,10 @@ abstract class PartyController extends Controller implements HasMiddleware
             return back()->with('warning', "{$party->displayName()} has invoices, payments or expenses, so it can't be deleted. Make it inactive instead.");
         }
 
+        if ($party->domains()->exists()) {
+            return back()->with('warning', "{$party->displayName()} has domains or servers, so it can't be deleted. Delete those first, or make the customer inactive.");
+        }
+
         if ($party->old_balance !== null) {
             return back()->with('warning', "{$party->displayName()} has an old balance, so it can't be deleted. Make it inactive instead.");
         }

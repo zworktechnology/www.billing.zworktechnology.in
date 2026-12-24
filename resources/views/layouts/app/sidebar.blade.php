@@ -20,6 +20,7 @@
                         <a href="{{ $item['url'] }}" class="app-nav__link {{ $item['active'] ? 'is-active' : '' }}" @if ($item['active']) aria-current="page" @endif>
                             <i class="{{ $item['icon'] }}" aria-hidden="true"></i>
                             <span>{{ $item['label'] }}</span>
+                            @if ($item['count']) <span class="app-nav__count" title="To bill now">{{ $item['count'] }}<span class="visually-hidden"> to bill now</span></span> @endif
                         </a>
                     </li>
                 @endforeach

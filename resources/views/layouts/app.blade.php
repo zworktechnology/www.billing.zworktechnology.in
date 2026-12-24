@@ -19,7 +19,7 @@
     <link href="{{ asset('assets/css/remixicon.css') }}" rel="stylesheet">
     <link href="{{ asset('assets/css/theme.css') }}?v=4" rel="stylesheet">
     <link href="{{ asset('assets/css/notify.css') }}?v=4" rel="stylesheet">
-    <link href="{{ asset('assets/css/app.css') }}?v=58" rel="stylesheet">
+    <link href="{{ asset('assets/css/app.css') }}?v=59" rel="stylesheet">
     <link href="{{ asset('assets/libs/select2/select2.min.css') }}?v=4.2.0" rel="stylesheet">
     <link href="{{ asset('assets/css/select.css') }}?v=3" rel="stylesheet">
     @stack('styles')

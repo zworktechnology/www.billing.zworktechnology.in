@@ -12,7 +12,7 @@
     <link href="{{ asset('assets/css/bootstrap.min.css') }}" rel="stylesheet">
     <link href="{{ asset('assets/css/remixicon.css') }}" rel="stylesheet">
     <link href="{{ asset('assets/css/theme.css') }}?v=4" rel="stylesheet">
-    <link href="{{ asset('assets/css/app.css') }}?v=58" rel="stylesheet">
+    <link href="{{ asset('assets/css/app.css') }}?v=59" rel="stylesheet">
 </head>
 
 <body class="app-body oops-page">

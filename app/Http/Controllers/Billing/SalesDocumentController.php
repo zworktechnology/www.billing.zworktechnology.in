@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Billing;
 use App\Http\Controllers\Controller;
 use App\Models\BankAccount;
 use App\Models\Branch;
+use App\Models\Domain;
 use App\Models\FinancialYear;
 use App\Models\Invoice;
 use App\Models\Party;
@@ -139,6 +140,12 @@ abstract class SalesDocumentController extends Controller implements HasMiddlewa
             return redirect()->to(DocumentLink::to('show', $source))->with('warning', $why);
         }
 
+        [$domain, $renew] = $this->renewal($request, $source);
+
+        if ($domain && ($why = $this->cannotRenew($domain, $branch))) {
+            return redirect()->route('domains.show', $domain)->with('warning', $why);
+        }
+
         if (($customer = DocumentLink::customer()) && ! $this->customers($branch, $source)->exists()) {
             return redirect()->to(DocumentLink::to('index', static::MODEL))->with('warning', $customer->is_active
                 ? "{$customer->displayName()} is not in {$branch->name}. Switch to another branch, or add this branch to the customer."
@@ -161,7 +168,14 @@ abstract class SalesDocumentController extends Controller implements HasMiddlewa
             'discount' => 0,
             'message' => config('invoice.message'),
             ...$source?->only(['party_id', 'bank_account_id', 'discount', 'message', 'notes']) ?? [],
+            ...$domain?->only('party_id') ?? [],
         ]);
+
+        if ($renew) {
+            $document->setRelation('items', collect($renew)->map(fn (CarbonImmutable $due, string $service) => [
+                'description' => $domain->particulars($service, $due), 'hsn' => config('invoice.hsn'), 'quantity' => 1, 'unit' => 'Y',
+            ])->values());
+        }
 
         // A tax invoice needs an HSN code and a GST rate on every line, which a proforma without GST doesn't have.
         if ($source) {
@@ -171,7 +185,7 @@ abstract class SalesDocumentController extends Controller implements HasMiddlewa
             ])));
         }
 
-        return $this->form($document, $branch, $year, $source);
+        return $this->form($document, $branch, $year, $source, $domain, $renew);
     }
 
     public function store(Request $request): RedirectResponse
@@ -188,12 +202,23 @@ abstract class SalesDocumentController extends Controller implements HasMiddlewa
             return redirect()->to(DocumentLink::to('show', $source))->with('warning', $why);
         }
 
+        [$domain] = $this->renewal($request, $source);
+
+        if ($domain && ($why = $this->cannotRenew($domain, $branch))) {
+            return redirect()->route('domains.show', $domain)->with('warning', $why);
+        }
+
         [$data, $items, $year] = $this->validated($request, $branch, source: $source);
+
+        if ($domain && $data['party_id'] !== $domain->party_id) {
+            throw ValidationException::withMessages(['customer' => "This bill is for {$domain->name}, which belongs to {$domain->party->displayName()}."]);
+        }
+
         $date = CarbonImmutable::parse($data['invoice_date']);
         $month = $date->format('my');
 
         // Two people saving at the same moment could get the same number; the second one tries again.
-        $document = retry(3, fn () => DB::transaction(function () use ($data, $items, $year, $branch, $date, $month, $request, $source) {
+        $document = retry(3, fn () => DB::transaction(function () use ($data, $items, $year, $branch, $date, $month, $request, $source, $domain) {
             $this->settlement->lock($data['party_id']);
 
             // Two people converting the same proforma must not make two invoices.
@@ -218,6 +243,10 @@ abstract class SalesDocumentController extends Controller implements HasMiddlewa
             ]);
             $document->save();
             $document->items()->createMany($items);
+
+            if ($domain) {
+                $this->markRenewed($domain, (array) $request->input('renew'), $document);
+            }
 
             if ($document instanceof Invoice) {
                 $this->settlement->settle($document->party, $branch); // an advance pays it right away
@@ -359,6 +388,57 @@ abstract class SalesDocumentController extends Controller implements HasMiddlewa
             ->when(DocumentLink::customer(), fn ($q, $customer) => $q->whereBelongsTo($customer))->firstOrFail();
     }
 
+    /**
+     * The domain this bill renews: "domain" in the address or the form, and which of its services.
+     *
+     * @return array{0: ?Domain, 1: array<string, CarbonImmutable>} the domain, and service => the day it renews
+     */
+    private function renewal(Request $request, ?Proforma $source): array
+    {
+        if ($source || DocumentLink::customer() || ! $request->filled('domain')) {
+            return [null, []];
+        }
+
+        abort_unless($request->user()->can('domains.view'), 403);
+        $domain = Domain::where('uid', (string) $request->string('domain'))->withBills()->with(['party', 'branch'])->firstOrFail();
+        $services = array_intersect($domain->services(), (array) $request->query('services')) ?: array_keys($domain->toBill()) ?: $domain->services();
+
+        return [$domain, collect($services)->mapWithKeys(fn (string $s) => [$s => $domain->nextDue($s)])->all()];
+    }
+
+    private function cannotRenew(Domain $domain, Branch $branch): ?string
+    {
+        $name = $domain->party->displayName();
+
+        return match (true) {
+            $domain->branch_id !== $branch->id => "{$domain->name} belongs to {$domain->branch->name}. Switch to that branch first, then make the bill.",
+            $domain->party->trashed() || ! $domain->party->is_active => "{$name} is inactive, so no bill can be made. Make the customer active first.",
+            ! $domain->party->branches()->whereKey($branch->id)->exists() => "{$name} is not in {$branch->name} any more. Add this branch to the customer first.",
+            default => null,
+        };
+    }
+
+    /** Notes which renewals this bill is for, so nobody is reminded of them again. @param  array<string, mixed>  $renew  service => day */
+    private function markRenewed(Domain $domain, array $renew, SalesDocument $document): void
+    {
+        $domain = Domain::lockForUpdate()->findOrFail($domain->id);
+
+        foreach (array_intersect_key($renew, array_flip($domain->services())) as $service => $day) {
+            $due = $domain->nextDue($service);
+
+            // Someone else may have billed it since this form was opened.
+            if ($due->format('Y-m-d') !== $day) {
+                throw ValidationException::withMessages(['renew' => "The {$service} renewal of {$domain->name} was billed or changed in the meantime. Open {$domain->name} again and check it."]);
+            }
+
+            $domain->bills()->updateOrCreate(['service' => $service, 'due_date' => $due], [
+                'proforma_id' => $document instanceof Proforma ? $document->id : null,
+                'invoice_id' => $document instanceof Invoice ? $document->id : null,
+                'created_by' => $document->created_by,
+            ]);
+        }
+    }
+
     private function cannotConvert(Proforma $proforma, Branch $branch): ?string
     {
         return match (true) {
@@ -410,14 +490,16 @@ abstract class SalesDocumentController extends Controller implements HasMiddlewa
         return $why ? redirect()->to(DocumentLink::to('show', $document))->with('warning', $why) : null;
     }
 
-    private function form(SalesDocument $document, Branch $branch, FinancialYear $year, ?Proforma $source = null): View
+    private function form(SalesDocument $document, Branch $branch, FinancialYear $year, ?Proforma $source = null, ?Domain $domain = null, array $renew = []): View
     {
         return view('billing.form', [
             'document' => $document,
             'branch' => $branch,
             'source' => $source,
+            'domain' => $domain,
+            'renew' => $renew,
             'canTax' => $year->chargesGst(),
-            'customers' => $this->customers($branch, $document)->when($source, fn ($q) => $q->whereKey($source->party_id))->orderByRaw('coalesce(company_name, name)')->get(),
+            'customers' => $this->customers($branch, $document)->when($source ?? $domain, fn ($q, $from) => $q->whereKey($from->party_id))->orderByRaw('coalesce(company_name, name)')->get(),
             'accounts' => $this->accounts($branch, $document)->orderBy('name')->get(),
         ]);
     }

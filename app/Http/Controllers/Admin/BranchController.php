@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Models\Domain;
 use App\Services\Auth\AuthLogger;
 use App\Services\Signatures;
 use App\Support\Gstin;
@@ -106,6 +107,10 @@ class BranchController extends Controller implements HasMiddleware
 
         if ($branch->bankAccounts()->exists() || $branch->bankEntries()->exists()) {
             return back()->with('warning', "{$branch->name} has bank accounts or transactions, so it can't be deleted. Make it inactive instead.");
+        }
+
+        if (Domain::whereBelongsTo($branch)->exists()) {
+            return back()->with('warning', "{$branch->name} has domains, so it can't be deleted. Make it inactive instead.");
         }
 
         $branch->delete();

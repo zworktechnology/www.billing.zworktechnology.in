@@ -91,6 +91,12 @@ class Party extends Model
         return $this->hasMany(Receipt::class);
     }
 
+    /** Domains and servers they renew with us every year. */
+    public function domains(): HasMany
+    {
+        return $this->hasMany(Domain::class);
+    }
+
     /** The branch the old balance is owed to. */
     public function oldBalanceBranch(): BelongsTo
     {

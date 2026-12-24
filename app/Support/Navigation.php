@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Domain;
 use Illuminate\Support\Facades\Auth;
 
 /** The sidebar menu. The path at the top of each page and the permission list use the same section names. */
@@ -18,6 +19,7 @@ class Navigation
             ['tax-invoices.index', 'ri-bill', 'Tax invoices', 'tax-invoices.view'],
             ['non-tax-invoices.index', 'ri-file-text', 'Non tax invoices', 'non-tax-invoices.view'],
             ['payment-receipts.index', 'ri-hand-coin', 'Payment receipts', 'payment-receipts.view'],
+            ['domains.index', 'ri-global', 'Domains', 'domains.view'],
         ],
         'Expenses & banking' => [
             ['expenses.index', 'ri-shopping-bag-3', 'Expenses', 'expenses.view', ['expense-categories.*']],
@@ -66,7 +68,8 @@ class Navigation
                 }
 
                 $active = self::isOpen($item);
-                $items[] = ['url' => route($route), 'icon' => $icon.($active ? '-fill' : '-line'), 'label' => $label, 'active' => $active];
+                $items[] = ['url' => route($route), 'icon' => $icon.($active ? '-fill' : '-line'), 'label' => $label, 'active' => $active,
+                    'count' => $route === 'domains.index' ? Domain::waiting()->count() : 0];
             }
 
             if ($items) {

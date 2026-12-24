@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\BankAccount;
 use App\Models\Bill;
 use App\Models\Branch;
+use App\Models\Domain;
 use App\Models\Expense;
 use App\Models\FinancialYear;
 use App\Models\GstFiling;
@@ -139,7 +140,7 @@ final class Dashboard
     {
         $may = fn (string $permission) => $this->user->can($permission);
 
-        if (! $this->types && ! $may('banks.view') && ! $may('proformas.view') && ! $may('financial-years.view') && ! $may('customers.view') && ! $may('vendors.view')) {
+        if (! $this->types && ! $may('banks.view') && ! $may('proformas.view') && ! $may('financial-years.view') && ! $may('customers.view') && ! $may('vendors.view') && ! $may('domains.view')) {
             return null;
         }
 
@@ -169,7 +170,7 @@ final class Dashboard
             }
         }
 
-        return [...$list, ...collect([...$this->gstReturns(), ...$this->specialDays()])->sortBy('date')
+        return [...$list, ...collect([...$this->renewals(), ...$this->gstReturns(), ...$this->specialDays()])->sortBy('date')
             ->map(fn ($r) => $r + ['side' => self::day($r['date'], $this->today)])->values()->all()];
     }
 
@@ -212,6 +213,27 @@ final class Dashboard
                     $this->user->can('financial-years.view') && $year->branch_id === $current?->id => route('admin.financial-years.show', $year),
                     default => null,
                 }];
+            }
+        }
+
+        return $list;
+    }
+
+    /** Domains and servers to bill before they renew, also when that day has passed. @return list<array<string, mixed>> */
+    private function renewals(): array
+    {
+        if (! $this->user->can('domains.view')) {
+            return [];
+        }
+
+        $list = [];
+
+        foreach (Domain::waiting($this->branch) as $domain) {
+            // Both on the same day is one reminder.
+            foreach (collect($domain->toBill())->groupBy(fn ($day) => $day->format('Y-m-d'), true) as $days) {
+                $late = $days->first()->lt($this->today);
+                $list[] = ['date' => $days->first(), 'icon' => $days->has('domain') ? 'ri-global-line' : 'ri-server-line', 'tone' => $late ? 'danger' : 'warn', 'url' => route('domains.show', $domain),
+                    'title' => Domain::names($days->keys()->all()).($late ? ' renewal passed, not billed' : ' renewal, make the bill'), 'note' => "{$domain->name}, {$domain->party->displayName()}"];
             }
         }
 

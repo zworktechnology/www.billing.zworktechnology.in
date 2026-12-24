@@ -34,6 +34,13 @@
             </div>
         @endif
 
+        @if ($domain)
+            <input type="hidden" name="domain" value="{{ $domain->uid }}">
+            @foreach ($renew as $service => $day) <input type="hidden" name="renew[{{ $service }}]" value="{{ $day->format('Y-m-d') }}"> @endforeach
+            <div class="alert inv-source">For the {{ strtolower(\App\Models\Domain::names(array_keys($renew))) }} renewal of <strong>{{ $domain->name }}</strong>. When you create this bill, the reminder goes away until next year.</div>
+            @error('renew') <div class="alert alert-danger">{{ $message }}</div> @enderror
+        @endif
+
         @if ($errors->any()) <div class="alert alert-danger">Nothing was saved yet. Please fix the fields marked in red.</div> @endif
 
         <section class="panel inv-panel" aria-labelledby="sec-invoice">

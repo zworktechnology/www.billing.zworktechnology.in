@@ -20,6 +20,7 @@ use App\Http\Controllers\Auth\ForgotPasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Banking\BankAccountController;
 use App\Http\Controllers\Banking\BankEntryController;
+use App\Http\Controllers\Billing\DomainController;
 use App\Http\Controllers\Billing\NonTaxInvoiceController;
 use App\Http\Controllers\Billing\ProformaController;
 use App\Http\Controllers\Billing\ReceiptController;
@@ -129,6 +130,12 @@ Route::middleware(['auth', 'password.current', 'prevent-back-history'])->group(f
     Route::get('payment-receipts', [ReceiptController::class, 'index'])->name('payment-receipts.index');
     Route::prefix('payment-receipts')->name('payment-receipts.')->group($receipts);
     Route::prefix('customers/{party}/payment-receipts')->name('customers.payment-receipts.')->middleware(InsideCustomer::class)->group($receipts);
+
+    // Domains and servers customers renew every year
+    Route::get('domains/{domain}/bill', [DomainController::class, 'bill'])->name('domains.bill');
+    Route::post('domains/{domain}/billed', [DomainController::class, 'mark'])->name('domains.mark');
+    Route::delete('domains/{domain}/billed/{bill}', [DomainController::class, 'unmark'])->name('domains.unmark');
+    Route::resource('domains', DomainController::class);
 
     // The tabs of a customer's or vendor's page
     Route::get('customers/{party}/{tab}', [CustomerController::class, 'show'])->whereIn('tab', array_keys(CustomerController::tabs()))->name('customers.tab');

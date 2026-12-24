@@ -127,6 +127,7 @@ html { -webkit-text-size-adjust: 100%; }
 .app-nav__link:hover { background: rgba(255, 255, 255, .07); color: #fff !important; }
 .app-nav__link.is-active { background: rgba(255, 255, 255, .13); color: #fff !important; font-weight: 600; }
 .app-nav__link.is-active i, .app-nav__link:hover i { color: #fff; }
+.app-nav__count { min-width: 20px; margin-left: auto; padding: 0 6px; border-radius: 999px; background: #fff; color: #121214; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center; }
 .app-nav__link.is-active::before { content: ""; position: absolute; top: 9px; bottom: 9px; left: -12px; width: 3px; border-radius: 0 3px 3px 0; background: #fff; }
 
 .app-sidebar__foot { display: grid; flex: none; gap: 2px; padding: 10px 12px; border-top: 1px solid var(--z-deep-line); }

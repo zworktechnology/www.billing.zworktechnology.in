@@ -18,6 +18,7 @@ return [
             'tax-invoices.view', 'tax-invoices.create', 'tax-invoices.update', 'tax-invoices.cancel', 'tax-invoices.download',
             'non-tax-invoices.view', 'non-tax-invoices.create', 'non-tax-invoices.update', 'non-tax-invoices.cancel', 'non-tax-invoices.download',
             'payment-receipts.view', 'payment-receipts.create', 'payment-receipts.update', 'payment-receipts.cancel', 'payment-receipts.download',
+            'domains.view', 'domains.create', 'domains.update',
             'expenses.view', 'expenses.create', 'expenses.update',
             'customers.view', 'customers.create', 'customers.update', 'vendors.view', 'vendors.create', 'vendors.update',
             'banks.view', 'banks.create', 'banks.update', 'bank-entries.create', 'bank-entries.update',
@@ -82,6 +83,12 @@ return [
             'create' => 'Add customers',
             'update' => 'Change customers and their branches',
             'delete' => 'Delete customers',
+        ]],
+        'domains' => ['label' => 'Domains', 'group' => 'Sales', 'actions' => [
+            'view' => 'See domains, servers and their renewal dates in every branch',
+            'create' => 'Add domains and servers',
+            'update' => 'Change them, and mark renewals as billed',
+            'delete' => 'Delete domains and servers',
         ]],
         'vendors' => ['label' => 'Vendors', 'group' => 'Expenses & banking', 'actions' => [
             'view' => 'See vendors of every branch',
