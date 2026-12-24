@@ -141,11 +141,6 @@ abstract class Invoice extends SalesDocument
         return $this->cancelled_at ? 0.0 : round((float) $this->net - $this->received(), 2);
     }
 
-    public function due(): float
-    {
-        return $this->balance();
-    }
-
     public function status(): string
     {
         if ($this->cancelled_at) {

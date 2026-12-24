@@ -470,6 +470,14 @@ class ReceiptTest extends AdminTestCase
         $this->assertNotSoftDeleted($third);
     }
 
+    /** The printed page of an invoice. */
+    private function paper(NonTaxInvoice $bill): string
+    {
+        $this->assertSame(1, preg_match('~<article class="paper".*?</article>~s', $this->get("/non-tax-invoices/{$bill->uid}")->assertOk()->getContent(), $found));
+
+        return $found[0];
+    }
+
     public function test_overdue_and_the_upi_code(): void
     {
         $this->bank->update(['upi_id' => 'zwork@hdfc']);
@@ -477,13 +485,14 @@ class ReceiptTest extends AdminTestCase
         $bill = NonTaxInvoice::sole();
         $this->assertSame('overdue', $bill->status());
         $this->assertNotNull($full = $bill->upiQr());
+        $paper = $this->paper($bill);
+        $this->assertStringContainsString('Scan to pay', $paper);
 
         $this->pay('400');
         $this->assertSame('overdue', $bill->status());
-        $this->assertNotSame($full, $bill->upiQr()); // asks for the balance only
         $this->pay('600');
         $this->assertSame('paid', $bill->status());
-        $this->assertNull($bill->upiQr());
+        $this->assertSame([$full, $paper], [$bill->upiQr(), $this->paper($bill)]); // the printed bill stays as it was made
     }
 
     public function test_what_is_typed_is_checked(): void

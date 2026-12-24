@@ -152,7 +152,6 @@
 .paper__sum dl > div { display: flex; justify-content: space-between; padding: 5px 0; font-variant-numeric: tabular-nums; }
 .paper__sum dt { color: var(--soft); }
 .paper__sum dl .paper__net { margin-top: 7px; padding: 11px 0; border-top: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink); font-size: 16px; font-weight: 600; }
-.paper__sum dl .paper__paid { padding-top: 11px; }
 .paper__net dt { color: var(--ink); font-weight: 600; }
 
 .paper__pay { display: flex; gap: 32px; align-items: flex-start; padding: 18px 20px; border: 1px solid var(--line); border-radius: 8px; break-inside: avoid; }

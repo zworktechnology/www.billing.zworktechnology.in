@@ -1,4 +1,4 @@
-{{-- The printed A4 page. Everything comes from the copies kept on the invoice. --}}
+{{-- The printed A4 page. Everything comes from the copies kept on the invoice; payments never change it. --}}
 @php
     $rs = fn ($n) => \App\Support\Money::inr($n);
     [$seller, $buyer, $pay] = [$document->seller, $document->buyer, $document->payment ?? []];
@@ -84,10 +84,6 @@
             @if ((float) $document->discount) <div><dt>Discount</dt><dd>-{{ $rs($document->discount) }}</dd></div> @endif
             @if ((float) $document->round_off) <div><dt>Round off</dt><dd>{{ $rs($document->round_off) }}</dd></div> @endif
             <div class="paper__net"><dt>Total</dt><dd>{{ $rs($document->net) }}</dd></div>
-            @if ($bill && ($received = $document->received()) > 0)
-                <div class="paper__paid"><dt>Received</dt><dd>-{{ $rs($received) }}</dd></div>
-                <div><dt>Balance due</dt><dd><strong>{{ $rs($document->balance()) }}</strong></dd></div>
-            @endif
         </dl>
     </div>
 

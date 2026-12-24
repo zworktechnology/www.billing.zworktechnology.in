@@ -140,26 +140,20 @@ abstract class SalesDocument extends Model
         return $this->interstate ? ['IGST' => (float) $this->tax] : ['CGST' => round($this->tax / 2, 2), 'SGST' => round($this->tax / 2, 2)];
     }
 
-    /** What the customer is asked to pay. */
-    public function due(): float
-    {
-        return (float) $this->net;
-    }
-
     public function netInWords(): string
     {
         return AmountInWords::of((int) $this->net).' Rupees Only';
     }
 
-    /** A code any UPI app can scan, with the amount and invoice number filled in. */
+    /** A code any UPI app can scan, with the full amount and invoice number filled in. Payments don't change it, like the rest of the printed page. */
     public function upiQr(): ?string
     {
-        if (empty($this->payment['upi_id']) || $this->cancelled_at || ($due = $this->due()) <= 0) {
+        if (empty($this->payment['upi_id']) || $this->cancelled_at || ($total = (float) $this->net) <= 0) {
             return null;
         }
 
         $link = 'upi://pay?'.http_build_query([
-            'pa' => $this->payment['upi_id'], 'pn' => $this->payment['holder'], 'am' => number_format($due, 2, '.', ''), 'cu' => 'INR', 'tn' => $this->number,
+            'pa' => $this->payment['upi_id'], 'pn' => $this->payment['holder'], 'am' => number_format($total, 2, '.', ''), 'cu' => 'INR', 'tn' => $this->number,
         ], '', '&', PHP_QUERY_RFC3986);
         $svg = (new Writer(new ImageRenderer(new RendererStyle(200, 0), new SvgImageBackEnd)))->writeString($link);
 
