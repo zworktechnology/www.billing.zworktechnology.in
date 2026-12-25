@@ -4,10 +4,10 @@
 @section('subtitle', $document->exists ? $branch->name : 'For ' . $branch->name . '. The number is given when you save.')
 
 @push('styles')
-    <link href="{{ asset('assets/css/invoice.css') }}?v=16" rel="stylesheet">
+    <link href="{{ asset('assets/css/invoice.css') }}?v=18" rel="stylesheet">
 @endpush
 @push('scripts')
-    <script src="{{ asset('assets/js/invoice.js') }}?v=5" defer></script>
+    <script src="{{ asset('assets/js/invoice.js') }}?v=6" defer></script>
 @endpush
 
 @php
@@ -91,7 +91,7 @@
             <div class="inv-sum">
                 <button type="button" class="btn btn-outline" data-add-line><i class="ri-add-line"></i> Add item</button>
                 <dl>
-                    <div><dt>Amount<span data-tax-only> without GST</span></dt><dd class="money" data-sum="amount">₹0.00</dd></div>
+                    <div><dt>Subtotal</dt><dd class="money" data-sum="amount">₹0.00</dd></div>
                     <div data-tax-only data-local><dt>CGST</dt><dd class="money" data-sum="half">₹0.00</dd></div>
                     <div data-tax-only data-local><dt>SGST</dt><dd class="money" data-sum="half">₹0.00</dd></div>
                     <div data-tax-only data-interstate><dt>IGST</dt><dd class="money" data-sum="tax">₹0.00</dd></div>

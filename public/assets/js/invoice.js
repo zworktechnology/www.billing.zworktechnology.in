@@ -27,9 +27,8 @@
                 var sum = Math.round(number(line.querySelector('[data-qty]').value) * number(line.querySelector('[data-rate]').value) / 100);
                 var percent = withTax ? number(line.querySelector('[data-tax-rate]').value) : 0;
                 amount += sum;
-                var gst = interstate ? Math.round(sum * percent / 10000) : 2 * Math.round(sum * percent / 20000);
-                tax += gst;
-                line.querySelector('[data-amount]').textContent = show(sum + gst); /* with its GST, like on the invoice */
+                tax += interstate ? Math.round(sum * percent / 10000) : 2 * Math.round(sum * percent / 20000);
+                line.querySelector('[data-amount]').textContent = show(sum); /* without GST, like on the invoice */
             });
 
             var due = amount + tax - number(form.elements.discount.value);

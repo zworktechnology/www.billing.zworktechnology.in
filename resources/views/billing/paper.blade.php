@@ -15,7 +15,7 @@
         $document::DEADLINE[1] => $document->deadline() ? $day($document->deadline()) : null,
         'Reference' => $bill ? $document->proforma?->number : null,
     ]);
-    // With one rate for every line the headings name it ("GST 18%", "CGST 9%"); otherwise each line does.
+    // With one GST rate for every line the sums name it ("CGST 9%"); otherwise each line does.
     $rates = $document->items->pluck('tax_rate')->map(fn ($r) => (float) $r)->unique();
     $oneRate = $rates->count() === 1;
     $rate = $oneRate ? ' ' . ($document->interstate ? $rates->first() : $rates->first() / 2) . '%' : '';
@@ -46,8 +46,8 @@
         </div>
     </div>
 
-    {{-- "rate" is the cost of one unit; the Rate column is quantity x unit cost. Without GST that is the amount itself. --}}
-    <table @class(['paper__items', 'paper__items--gst' => $tax])>
+    {{-- Amount is quantity x unit cost, so the column adds up to the subtotal; GST is added below it. --}}
+    <table class="paper__items">
         <thead>
             <tr>
                 <th>#</th>
@@ -55,8 +55,6 @@
                 @if ($tax) <th>HSN/SAC</th> @endif
                 <th class="is-num">Qty</th>
                 <th class="is-num">Unit cost</th>
-                @if ($tax) <th class="is-num">Rate</th> @endif
-                @if ($tax) <th class="is-num">GST{{ $oneRate ? ' ' . $rates->first() . '%' : '' }}</th> @endif
                 <th class="is-num">Amount</th>
             </tr>
         </thead>
@@ -64,13 +62,11 @@
             @foreach ($document->items as $item)
                 <tr>
                     <td>{{ $loop->iteration }}</td>
-                    <td class="is-text">{{ $item->description }}</td>
+                    <td class="is-text">{{ $item->description }}@if ($tax && ! $oneRate)<small>GST {{ (float) $item->tax_rate }}%</small>@endif</td>
                     @if ($tax) <td>{{ $item->hsn }}</td> @endif
                     <td class="is-num">{{ $item->quantityLabel() }}</td>
                     <td class="is-num">{{ $rs($item->rate) }}</td>
-                    @if ($tax) <td class="is-num">{{ $rs($item->amount) }}</td> @endif
-                    @if ($tax) <td class="is-num">{{ $rs($item->tax) }}@unless ($oneRate)<small>{{ (float) $item->tax_rate }}%</small>@endunless</td> @endif
-                    <td class="is-num">{{ $rs($tax ? $item->total() : $item->amount) }}</td>
+                    <td class="is-num">{{ $rs($item->amount) }}</td>
                 </tr>
             @endforeach
         </tbody>
@@ -82,7 +78,7 @@
             <p>{{ $document->netInWords() }}</p>
         </div>
         <dl>
-            <div><dt>{{ $tax ? 'Subtotal without GST' : 'Subtotal' }}</dt><dd>{{ $rs($document->amount) }}</dd></div>
+            <div><dt>Subtotal</dt><dd>{{ $rs($document->amount) }}</dd></div>
             @foreach ($document->taxes() as $name => $value) <div><dt>{{ $name }}{{ $rate }}</dt><dd>{{ $rs($value) }}</dd></div> @endforeach
             @if ((float) $document->discount) <div><dt>Discount</dt><dd>-{{ $rs($document->discount) }}</dd></div> @endif
             @if ((float) $document->round_off) <div><dt>Round off</dt><dd>{{ $rs($document->round_off) }}</dd></div> @endif
