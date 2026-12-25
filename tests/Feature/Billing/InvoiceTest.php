@@ -62,7 +62,7 @@ class InvoiceTest extends AdminTestCase
         $this->assertSame(['3914.25', '704.56', '0.19', '4619.00'], [$invoice->amount, $invoice->tax, $invoice->round_off, $invoice->net]);
 
         $this->get("/tax-invoices/{$invoice->uid}")->assertOk()
-            ->assertSeeInOrder(['Tax Invoice', 'ZW-2627-1126-001', '16 Nov 2026', 'Due date', '01 Dec 2026', '₹4,619.00', 'Place of supply: Tamil Nadu (33)', 'GST 18%', '998314', '₹272.96', '₹1,516.44', 'Four Thousand Six Hundred Nineteen Rupees Only', 'Subtotal', '₹3,914.25', 'CGST 9%', '₹352.28', 'SGST 9%', '₹352.28', 'Round off', '₹0.19', '₹4,619.00'], false);
+            ->assertSeeInOrder(['Tax Invoice', 'ZW-2627-1126-001', '16 Nov 2026', 'Due date', '01 Dec 2026', '₹4,619.00', 'Place of supply: Tamil Nadu (33)', 'Unit cost', 'Rate', 'GST 18%', 'Amount', '998314', '₹1,516.44', '₹1,516.44', '₹272.96', '₹1,789.40', 'Four Thousand Six Hundred Nineteen Rupees Only', 'Subtotal without GST', '₹3,914.25', 'CGST 9%', '₹352.28', 'SGST 9%', '₹352.28', 'Round off', '₹0.19', '₹4,619.00'], false);
 
         $this->assertSame('ZW-2627-1126-002', $this->make()->number);
 

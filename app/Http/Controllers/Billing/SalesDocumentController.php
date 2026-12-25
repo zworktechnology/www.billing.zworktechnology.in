@@ -576,7 +576,7 @@ abstract class SalesDocumentController extends Controller implements HasMiddlewa
             'items.*.hsn.required' => 'Enter the HSN / SAC code.',
             'items.*.hsn.regex' => 'Use 4, 6 or 8 digits.',
             'items.*.quantity.*' => 'Check the quantity.',
-            'items.*.rate.*' => 'Check the rate.',
+            'items.*.rate.*' => 'Check the unit cost.',
             'items.*.unit.*' => 'Choose a unit.',
             'items.*.tax_rate.*' => 'Choose a GST rate.',
         ]);
@@ -601,7 +601,7 @@ abstract class SalesDocumentController extends Controller implements HasMiddlewa
         if ($total['net'] === 0) {
             throw ValidationException::withMessages($total['discount'] > 0
                 ? ['discount' => 'The discount leaves nothing to pay.']
-                : ['items' => 'The total is zero. Enter a rate.']);
+                : ['items' => 'The total is zero. Enter a unit cost.']);
         }
         if ($total['net'] < 0) {
             throw ValidationException::withMessages(['discount' => 'The discount is more than the total.']);

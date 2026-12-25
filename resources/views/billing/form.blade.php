@@ -4,10 +4,10 @@
 @section('subtitle', $document->exists ? $branch->name : 'For ' . $branch->name . '. The number is given when you save.')
 
 @push('styles')
-    <link href="{{ asset('assets/css/invoice.css') }}?v=15" rel="stylesheet">
+    <link href="{{ asset('assets/css/invoice.css') }}?v=16" rel="stylesheet">
 @endpush
 @push('scripts')
-    <script src="{{ asset('assets/js/invoice.js') }}?v=4" defer></script>
+    <script src="{{ asset('assets/js/invoice.js') }}?v=5" defer></script>
 @endpush
 
 @php
@@ -83,7 +83,7 @@
             <h2 id="sec-items">Items</h2>
             @error('items') <div class="invalid-feedback d-block px-4">{{ $message }}</div> @enderror
             <div class="lines" data-lines>
-                <div class="lines__head" aria-hidden="true"><span>Particulars</span><span data-tax-only>HSN / SAC</span><span class="lines__num">Quantity</span><span>Unit</span><span class="lines__num">Rate (₹)</span><span data-tax-only>GST</span><span class="lines__num">Amount</span><span></span></div>
+                <div class="lines__head" aria-hidden="true"><span>Particulars</span><span data-tax-only>HSN / SAC</span><span class="lines__num">Quantity</span><span>Unit</span><span class="lines__num">Unit cost (₹)</span><span data-tax-only>GST</span><span class="lines__num">Amount</span><span></span></div>
                 @foreach ($lines as $i => $item) @include('billing.line') @endforeach
             </div>
             <template data-line-template>@include('billing.line', ['i' => '__i__', 'item' => ['hsn' => config('invoice.hsn')]])</template>
@@ -91,7 +91,7 @@
             <div class="inv-sum">
                 <button type="button" class="btn btn-outline" data-add-line><i class="ri-add-line"></i> Add item</button>
                 <dl>
-                    <div><dt>Amount</dt><dd class="money" data-sum="amount">₹0.00</dd></div>
+                    <div><dt>Amount<span data-tax-only> without GST</span></dt><dd class="money" data-sum="amount">₹0.00</dd></div>
                     <div data-tax-only data-local><dt>CGST</dt><dd class="money" data-sum="half">₹0.00</dd></div>
                     <div data-tax-only data-local><dt>SGST</dt><dd class="money" data-sum="half">₹0.00</dd></div>
                     <div data-tax-only data-interstate><dt>IGST</dt><dd class="money" data-sum="tax">₹0.00</dd></div>

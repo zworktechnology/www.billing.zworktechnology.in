@@ -21,7 +21,7 @@
         'Project code' => $document instanceof \App\Models\Invoice ? $document->projectCode() : null,
         $document::taxed() === null ? 'Net pay' : 'Total' => Money::inr($document->net),
         'Type' => $document::taxed() === null ? ($document->with_tax ? 'With GST' : 'Without GST') : null,
-        'Amount' => $document->with_tax ? Money::inr($document->amount) : null,
+        'Without GST' => $document->with_tax ? Money::inr($document->amount) : null,
         ...array_map(Money::inr(...), $document->taxes()),
         'Discount' => (float) $document->discount ? Money::inr($document->discount) : null,
         'Date' => $document->invoice_date->format('d M Y'),

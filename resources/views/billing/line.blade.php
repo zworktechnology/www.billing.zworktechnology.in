@@ -15,7 +15,7 @@
         <select name="items[{{ $i }}][unit]" class="form-select {{ $bad('unit') }}">
             @foreach (config('invoice.units') as $key => $label) <option value="{{ $key }}" @selected(($item['unit'] ?? 'Nos') === $key)>{{ $label }}</option> @endforeach
         </select></label>
-    <label><span>Rate (₹)</span>
+    <label><span>Unit cost (₹)</span>
         <input type="text" name="items[{{ $i }}][rate]" maxlength="16" inputmode="decimal" autocomplete="off" class="form-control lines__num {{ $bad('rate') }}" value="{{ $plain($item['rate'] ?? '') }}" data-rate></label>
     <label data-tax-only><span>GST</span>
         <select name="items[{{ $i }}][tax_rate]" class="form-select {{ $bad('tax_rate') }}" data-tax-rate>

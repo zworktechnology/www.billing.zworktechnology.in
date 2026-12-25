@@ -46,14 +46,16 @@
         </div>
     </div>
 
-    <table class="paper__items">
+    {{-- "rate" is the cost of one unit; the Rate column is quantity x unit cost. Without GST that is the amount itself. --}}
+    <table @class(['paper__items', 'paper__items--gst' => $tax])>
         <thead>
             <tr>
                 <th>#</th>
                 <th class="is-text">Description</th>
                 @if ($tax) <th>HSN/SAC</th> @endif
                 <th class="is-num">Qty</th>
-                <th class="is-num">Rate</th>
+                <th class="is-num">Unit cost</th>
+                @if ($tax) <th class="is-num">Rate</th> @endif
                 @if ($tax) <th class="is-num">GST{{ $oneRate ? ' ' . $rates->first() . '%' : '' }}</th> @endif
                 <th class="is-num">Amount</th>
             </tr>
@@ -66,8 +68,9 @@
                     @if ($tax) <td>{{ $item->hsn }}</td> @endif
                     <td class="is-num">{{ $item->quantityLabel() }}</td>
                     <td class="is-num">{{ $rs($item->rate) }}</td>
+                    @if ($tax) <td class="is-num">{{ $rs($item->amount) }}</td> @endif
                     @if ($tax) <td class="is-num">{{ $rs($item->tax) }}@unless ($oneRate)<small>{{ (float) $item->tax_rate }}%</small>@endunless</td> @endif
-                    <td class="is-num">{{ $rs($item->amount) }}</td>
+                    <td class="is-num">{{ $rs($tax ? $item->total() : $item->amount) }}</td>
                 </tr>
             @endforeach
         </tbody>
@@ -79,7 +82,7 @@
             <p>{{ $document->netInWords() }}</p>
         </div>
         <dl>
-            <div><dt>Subtotal</dt><dd>{{ $rs($document->amount) }}</dd></div>
+            <div><dt>{{ $tax ? 'Subtotal without GST' : 'Subtotal' }}</dt><dd>{{ $rs($document->amount) }}</dd></div>
             @foreach ($document->taxes() as $name => $value) <div><dt>{{ $name }}{{ $rate }}</dt><dd>{{ $rs($value) }}</dd></div> @endforeach
             @if ((float) $document->discount) <div><dt>Discount</dt><dd>-{{ $rs($document->discount) }}</dd></div> @endif
             @if ((float) $document->round_off) <div><dt>Round off</dt><dd>{{ $rs($document->round_off) }}</dd></div> @endif

@@ -131,6 +131,8 @@
 .paper__items .is-num { text-align: right; white-space: nowrap; }
 .paper__items small { display: block; color: var(--soft); font-size: 10.5px; }
 .paper__items tr { break-inside: avoid; }
+/* Eight columns with GST */
+.paper__items--gst :is(th, td) { padding-inline: 6px; }
 
 .paper__items.paper__ledger tr > :first-child { width: 84px; white-space: nowrap; }
 .paper__ledger td.is-num:last-child { font-weight: 600; }
