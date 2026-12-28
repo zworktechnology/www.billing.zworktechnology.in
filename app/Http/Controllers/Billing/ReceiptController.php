@@ -132,6 +132,7 @@ class ReceiptController extends Controller implements HasMiddleware
             'accounts' => $accounts,
             'open' => $this->openBills($branch, $customers),
             'chosen' => $inside->uid ?? (string) $request->string('customer'),
+            'ticked' => is_string($bill = $request->query('bill')) ? [$bill] : [],
         ]);
     }
 
@@ -175,6 +176,7 @@ class ReceiptController extends Controller implements HasMiddleware
                 'month' => $month, 'sequence' => $sequence, 'number' => $number, 'created_by' => $request->user()->id,
             ]);
             $receipt->save();
+            $this->settlement->payFor($receipt, $this->chosenBills($request));
             $this->settlement->settle($customer, $branch);
 
             return $receipt;
@@ -192,6 +194,7 @@ class ReceiptController extends Controller implements HasMiddleware
     public function edit(Receipt $receipt): View|RedirectResponse
     {
         return $this->refuseChange($receipt) ?? view('receipts.form', [
+            'ticked' => $this->paidBills($receipt),
             'receipt' => $receipt,
             'branch' => $receipt->branch,
             'accounts' => $this->accountsFor($receipt->branch, $receipt),
@@ -199,7 +202,7 @@ class ReceiptController extends Controller implements HasMiddleware
         ]);
     }
 
-    /** The number, customer and branch stay. A new amount is divided over the bills again; otherwise the bills keep their share. */
+    /** The number, customer and branch stay. A new amount or other chosen bills divide it over the bills again; otherwise the bills keep their share. */
     public function update(Request $request, Receipt $receipt): RedirectResponse
     {
         if ($refused = $this->refuseChange($receipt)) {
@@ -209,7 +212,7 @@ class ReceiptController extends Controller implements HasMiddleware
         [$data, , $account] = $this->validated($request, $receipt->branch, $receipt);
         $before = (string) $receipt->amount;
 
-        $done = DB::transaction(function () use ($receipt, $data, $account) {
+        $done = DB::transaction(function () use ($request, $receipt, $data, $account) {
             $this->settlement->lock($receipt->party_id);
 
             if ($receipt->refresh()->cancelled_at) {
@@ -221,15 +224,17 @@ class ReceiptController extends Controller implements HasMiddleware
                 'seller' => Letterhead::seller($receipt->branch, $receipt->financialYear->chargesGst()),
                 'buyer' => Letterhead::buyer($receipt->party),
             ]);
-            $newAmount = $receipt->isDirty('amount');
+            $chosen = $this->chosenBills($request);
+            $divide = $receipt->isDirty('amount') || ($request->has('bills') && collect($chosen)->sort()->values()->all() !== collect($this->paidBills($receipt))->sort()->values()->all());
             $receipt->save();
             $receipt->bankEntry?->update([
                 'bank_account_id' => $account->id, 'entry_date' => $data['receipt_date'], 'amount' => $data['amount'], 'method' => $data['method'],
                 'reference' => $data['reference'], 'person' => Str::limit($receipt->party->displayName(), 157),
             ]);
 
-            if ($newAmount) {
+            if ($divide) {
                 $receipt->allocations()->delete();
+                $this->settlement->payFor($receipt, $chosen);
                 $this->settlement->settle($receipt->party, $receipt->branch);
             }
 
@@ -323,10 +328,22 @@ class ReceiptController extends Controller implements HasMiddleware
         return $receipt?->account && ! $accounts->contains($receipt->account) ? $accounts->push($receipt->account) : $accounts;
     }
 
+    /** The bills ticked in the form. None means: the oldest first. @return list<string> */
+    private function chosenBills(Request $request): array
+    {
+        return collect($request->input('bills'))->filter(fn ($uid) => is_string($uid) && $uid !== '')->unique()->values()->all();
+    }
+
+    /** What this receipt pays now. @return list<string> */
+    private function paidBills(Receipt $receipt): array
+    {
+        return $receipt->allocations()->with('invoice')->get()->map(fn ($part) => $part->invoice->uid ?? Receipt::OLD_BALANCE)->unique()->values()->all();
+    }
+
     /**
      * What the customer has to pay without this receipt, and what each bill gets from it now.
      *
-     * @return array<string, list<array{number: string, date: string, balance: float, now: float}>> by the customer's uid
+     * @return array<string, list<array{id: string, number: string, date: string, balance: float, now: float}>> by the customer's uid
      */
     private function billsOf(Receipt $receipt): array
     {
@@ -338,7 +355,7 @@ class ReceiptController extends Controller implements HasMiddleware
         return [$party->uid => [...$old, ...Bill::whereBelongsTo($receipt->party)->whereBelongsTo($receipt->branch)
             ->where(fn ($q) => $q->where(fn ($w) => $w->open())->orWhereIn('id', $parts->keys()))->withReceived()->oldestFirst()->get()
             ->map(fn ($bill) => [
-                'number' => $bill->number, 'date' => $bill->invoice_date->format('d M Y'),
+                'id' => $bill->uid, 'number' => $bill->number, 'date' => $bill->invoice_date->format('d M Y'),
                 'balance' => round($bill->balance() + ($parts[$bill->id] ?? 0), 2), 'now' => $parts[$bill->id] ?? 0,
             ])->values()->all()]];
     }
@@ -361,7 +378,7 @@ class ReceiptController extends Controller implements HasMiddleware
     /**
      * What each customer has to pay, the old balance first and then the oldest invoice, for the preview in the form.
      *
-     * @return array<string, list<array{number: string, date: string, balance: float}>> by the customer's uid
+     * @return array<string, list<array{id: string, number: string, date: string, balance: float}>> by the customer's uid
      */
     private function openBills(Branch $branch, Collection $customers): array
     {
@@ -369,7 +386,7 @@ class ReceiptController extends Controller implements HasMiddleware
 
         $bills = Bill::whereBelongsTo($branch)->whereIn('party_id', $uids->keys())->open()->withReceived()->oldestFirst()->get()
             ->groupBy(fn ($bill) => $uids[$bill->party_id])
-            ->map(fn ($bills) => $bills->map(fn ($b) => ['number' => $b->number, 'date' => $b->invoice_date->format('d M Y'), 'balance' => $b->balance()])->values()->all())
+            ->map(fn ($bills) => $bills->map(fn ($b) => ['id' => $b->uid, 'number' => $b->number, 'date' => $b->invoice_date->format('d M Y'), 'balance' => $b->balance()])->values()->all())
             ->all();
 
         foreach ($customers->where('old_balance_branch_id', $branch->id) as $customer) {
@@ -379,12 +396,12 @@ class ReceiptController extends Controller implements HasMiddleware
         return array_filter($bills);
     }
 
-    /** The old balance as the first line of what is to pay, or nothing. @return list<array{number: string, date: string, balance: float, now: float}> */
+    /** The old balance as the first line of what is to pay, or nothing. @return list<array{id: string, number: string, date: string, balance: float, now: float}> */
     private function oldBalance(Party $customer, float $now = 0.0): array
     {
         $due = round($customer->oldBalanceDue() + $now, 2);
 
-        return $due > 0 ? [['number' => 'Old balance', 'date' => $customer->old_balance_date->format('d M Y'), 'balance' => $due, 'now' => $now]] : [];
+        return $due > 0 ? [['id' => Receipt::OLD_BALANCE, 'number' => 'Old balance', 'date' => $customer->old_balance_date->format('d M Y'), 'balance' => $due, 'now' => $now]] : [];
     }
 
     /** @return array{0: array<string, mixed>, 1: Party, 2: BankAccount, 3: FinancialYear} */
@@ -422,6 +439,7 @@ class ReceiptController extends Controller implements HasMiddleware
             'method' => ['required', Rule::in(array_keys(BankEntry::METHODS))],
             'reference' => ['nullable', 'string', 'max:80'],
             'notes' => ['nullable', 'string', 'max:2000'],
+            'bills' => ['nullable', 'array', 'max:1000'],
         ], [
             'customer.required' => 'Choose the customer.',
             'customer.*' => 'This customer is not available in this branch.',

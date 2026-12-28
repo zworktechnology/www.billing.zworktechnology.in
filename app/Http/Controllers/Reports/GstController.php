@@ -70,7 +70,7 @@ class GstController extends Controller implements HasMiddleware
             'next' => collect($returns)->flatMap(fn ($p) => array_map(fn ($r) => $r + ['label' => $p['label']], $p['returns']))->filter(fn ($r) => ! $r['filing'] && $r['due']->gte(today()))->sortBy('due')->first(),
             'checks' => $composition ? [] : $return->checks($filed),
             'keep' => $this->keep($registration, $period),
-            'withoutGst' => $tab === 'purchases' ? Expense::whereIn('branch_id', $registration->branches->pluck('id'))->where('type', '!=', 'salary')->whereNull('gst_amount')
+            'withoutGst' => $tab === 'purchases' ? Expense::whereIn('branch_id', $registration->branches->pluck('id'))->whereNotIn('type', Expense::WITHOUT_GST)->whereNull('gst_amount')
                 ->whereDate('expense_date', '>=', $period['from'])->whereDate('expense_date', '<=', $period['to'])->count() : 0,
             'seller' => Letterhead::seller($branch, true),
         ]);

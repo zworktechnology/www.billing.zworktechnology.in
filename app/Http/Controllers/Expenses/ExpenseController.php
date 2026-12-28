@@ -56,8 +56,8 @@ class ExpenseController extends Controller implements HasMiddleware
         $bills = $this->cardBills($cards);
         $bill = is_string($month) && isset($bills[$month]) ? CarbonImmutable::parse($month) : null;
         $month = $bill || $month === 'all' || (is_string($month) && preg_match('/^20\d\d-(0[1-9]|1[0-2])$/', $month)) ? $month : today()->format('Y-m');
-        // Only the categories of the chosen type; without one, both lists
-        $categories = ExpenseCategory::when($type, fn ($q) => $q->where('type', $type))->orderByRaw("type = 'other'")->orderBy('name')->get();
+        // Only the categories of the chosen type; without one, all lists
+        $categories = ExpenseCategory::when($type, fn ($q) => $q->where('type', $type))->orderByRaw("case type when 'petty_cash' then 1 when 'personal' then 2 else 3 end")->orderBy('name')->get();
         $category = $categories->firstWhere('uid', $request->query('category'));
         $first = $bill || $month === 'all' ? null : CarbonImmutable::createFromFormat('!Y-m', $month);
 
@@ -300,10 +300,10 @@ class ExpenseController extends Controller implements HasMiddleware
         return collect($months)->mapWithKeys(fn ($m) => [$m->format('Y-m') => $m->format('F Y')])->all();
     }
 
-    /** Whether the GST in the bill can be filled in: the branch files GST, and salaries have none. */
+    /** Whether the GST in the bill can be filled in: the branch files GST, and it is not a salary or personal. */
     private static function hasGst(Expense $expense, Branch $branch): bool
     {
-        return $expense->type !== 'salary' && $branch->files_gst && $branch->gstin !== null;
+        return ! in_array($expense->type, Expense::WITHOUT_GST, true) && $branch->files_gst && $branch->gstin !== null;
     }
 
     /** A closed year keeps its expenses. */

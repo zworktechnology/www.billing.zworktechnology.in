@@ -60,6 +60,7 @@ class ExpenseTest extends AdminTestCase
             'petty_cash' => ['account' => $this->cash->uid, 'category' => $this->tea->uid],
             'salary' => ['account' => $this->bank->uid, 'paid_to' => 'Ravi', 'salary_month' => '2026-11'],
             'client' => ['account' => $this->bank->uid, 'description' => 'Domain'],
+            'personal' => ['account' => $this->bank->uid, 'category' => ExpenseCategory::firstWhere(['type' => 'personal', 'name' => 'Shopping'])->uid],
             default => ['account' => $this->bank->uid, 'category' => $this->rent->uid, 'description' => 'Office rent'],
         };
     }
@@ -91,7 +92,7 @@ class ExpenseTest extends AdminTestCase
         $this->assertNull($this->spend('other', ['customer' => $client->uid, 'salary_month' => '2026-11'])->party_id); // fields of other types are ignored
 
         $this->assertSame([97000.0, 4000.0, -1000.0], array_map(fn ($a) => $a->fresh()->balance(), [$this->bank, $this->cash, $this->card]));
-        $this->get('/expenses')->assertOk()->assertSeeInOrder(['₹5,000.00', 'December 2026', 'Credit Card', '₹1,000.00', 'Petty Cash', 'Salary', 'Client Payments', 'Other'])->assertSee('Asha Traders');
+        $this->get('/expenses')->assertOk()->assertSeeInOrder(['₹5,000.00', 'December 2026', 'Credit Card', '₹1,000.00', 'Petty Cash', 'Salary', 'Client Payments', 'Personal', 'Other'])->assertSee('Asha Traders');
         $this->get('/expenses?type=salary')->assertSee('Salary for Nov 2026')->assertDontSee('Office rent');
         $this->get("/expenses?category={$this->tea->uid}")->assertSee('Petty box')->assertDontSee('Office rent');
         $this->get('/expenses?q=ravi')->assertSee('Salary for Nov 2026')->assertDontSee('Office rent');
@@ -229,7 +230,7 @@ class ExpenseTest extends AdminTestCase
 
     public function test_categories(): void
     {
-        $this->get('/expense-categories')->assertOk()->assertSeeInOrder(['Petty Cash', 'Tea and snacks', 'Other', 'EB bill', 'Rent']);
+        $this->get('/expense-categories')->assertOk()->assertSeeInOrder(['Petty Cash', 'Tea and snacks', 'Personal', 'Shopping', 'Other', 'EB bill', 'Rent']);
         $this->post('/expense-categories', ['type' => 'petty_cash', 'name' => '  Office   supplies '])->assertSessionHasNoErrors();
         $new = ExpenseCategory::firstWhere('name', 'Office supplies');
         $this->post('/expense-categories', ['type' => 'petty_cash', 'name' => 'Office supplies'])->assertSessionHasErrorsIn('petty_cash', 'name');
@@ -242,6 +243,19 @@ class ExpenseTest extends AdminTestCase
         $this->spend('petty_cash');
         $this->delete("/expense-categories/{$this->tea->uid}")->assertSessionHas('warning');
         $this->assertNotNull($this->tea->fresh());
+    }
+
+    public function test_a_personal_expense_works_like_the_others_but_has_no_gst(): void
+    {
+        $this->branch->forceFill(['files_gst' => true, 'gstin' => '27AAPFU0939F1ZV'])->save();
+        $this->get('/expenses/create?type=other')->assertSee('name="gst_amount"', false);
+        $this->get('/expenses/create?type=personal')->assertSee('Shopping</option>', false)->assertDontSee('EB bill</option>', false)->assertDontSee('name="gst_amount"', false);
+
+        $expense = $this->spend('personal', ['gst_amount' => '100', 'description' => 'Shoes']);
+        $this->assertSame([null, 'Personal · Shopping · Shoes', 99000.0], [$expense->gst_amount, $expense->bankEntry->details, $this->bank->fresh()->balance()]);
+        $this->get('/expenses?type=personal')->assertOk()->assertSee('Shopping</option>', false)->assertDontSee('EB bill</option>', false);
+        $this->post('/expenses', $this->input('personal', ['category' => $this->rent->uid]))->assertSessionHasErrors('category');
+        $this->post('/expense-categories', ['type' => 'personal', 'name' => 'School fees'])->assertSessionHasNoErrors();
     }
 
     public function test_permissions_are_enforced(): void
@@ -301,7 +315,7 @@ class ExpenseTest extends AdminTestCase
 
         foreach ([
             'credit_card' => ['description', 'notes'], 'petty_cash' => ['category', 'paid_to', 'description'], 'salary' => ['paid_to', 'salary_month', 'description'],
-            'client' => ['customer', 'paid_to', 'vendor', 'description'], 'other' => ['category', 'paid_to', 'description'],
+            'client' => ['customer', 'paid_to', 'vendor', 'description'], 'other' => ['category', 'paid_to', 'description'], 'personal' => ['category', 'paid_to', 'description'],
         ] as $type => $own) {
             preg_match_all('/<(?:input|select|textarea)[^>]* name="(\w+)"/', strstr($this->get("/expenses/create?type={$type}")->assertOk()->getContent(), 'data-expense-form'), $found);
             $this->assertEqualsCanonicalizing([...$always, ...$own, '_token', 'type', 'branch'], $found[1], $type);

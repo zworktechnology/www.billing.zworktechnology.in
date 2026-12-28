@@ -75,7 +75,7 @@
                                         </td>
                                         <td class="actions">
                                             @if ($document instanceof Invoice && $document->balance() > 0 && $bill->paymentVisible())
-                                                @can('payment-receipts.create') <a href="{{ route('payment-receipts.create', ['customer' => $domain->party->uid]) }}" class="icon-btn-sm" title="Record payment" aria-label="Record payment for {{ $document->number }}"><i class="ri-hand-coin-line"></i></a> @endcan
+                                                @can('payment-receipts.create') <a href="{{ route('payment-receipts.create', ['customer' => $domain->party->uid, 'bill' => $document->uid]) }}" class="icon-btn-sm" title="Record payment" aria-label="Record payment for {{ $document->number }}"><i class="ri-hand-coin-line"></i></a> @endcan
                                             @endif
                                             @can('domains.update')
                                                 @if ($bill->byHand())

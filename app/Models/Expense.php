@@ -18,6 +18,7 @@ class Expense extends Model
         'petty_cash' => ['label' => 'Petty Cash', 'icon' => 'ri-wallet-3-line', 'hint' => 'Day-to-day costs', 'about' => 'Regular day-to-day office costs, like tea, travel or stationery.'],
         'salary' => ['label' => 'Salary', 'icon' => 'ri-team-line', 'hint' => 'Staff pay', 'about' => 'Paid to someone who works for you.'],
         'client' => ['label' => 'Client Payments', 'icon' => 'ri-user-star-line', 'hint' => 'Domains, ads', 'about' => 'Paid by you for a client, like their domain or ads.'],
+        'personal' => ['label' => 'Personal', 'icon' => 'ri-user-line', 'hint' => 'Home, family', 'about' => 'Your own spending, like home, family or shopping.'],
         'other' => ['label' => 'Other', 'icon' => 'ri-more-line', 'hint' => 'Rent, EB bill', 'about' => 'Bills like rent, EB and internet, and anything else.'],
     ];
 
@@ -25,7 +26,10 @@ class Expense extends Model
     public const ACCOUNT = ['credit_card' => 'card', 'petty_cash' => 'cash'];
 
     /** Types sorted into categories. Each has its own list. */
-    public const CATEGORISED = ['petty_cash', 'other'];
+    public const CATEGORISED = ['petty_cash', 'personal', 'other'];
+
+    /** Types that never have GST to claim back. */
+    public const WITHOUT_GST = ['salary', 'personal'];
 
     protected $fillable = [
         'bank_account_id', 'expense_category_id', 'party_id', 'vendor_id', 'salary_month', 'expense_date', 'amount', 'gst_amount', 'supplier_gstin',

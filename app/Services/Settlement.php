@@ -8,10 +8,11 @@ use App\Models\Party;
 use App\Models\Receipt;
 use App\Models\ReceiptAllocation;
 use App\Support\InvoiceMath;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Puts customers' payments on their bills: the old balance from before this software first, then the
- * oldest bill is paid in full, then the next one.
+ * oldest bill is paid in full, then the next one. A payment can also be for certain bills; those come first.
  * Tax and non tax invoices count together. Every branch has its own accounts, so a payment only
  * settles bills of the branch that received it.
  */
@@ -52,6 +53,41 @@ class Settlement
                 if ($free === 0 && isset($receipts[++$r])) {
                     $free = $paise($receipts[$r]->amount) - $paise($receipts[$r]->used);
                 }
+            }
+        }
+    }
+
+    /**
+     * Puts a payment on the bills it was made for, the oldest of them first. What is left over is for settle().
+     * Call inside a transaction, after lock().
+     *
+     * @param  list<string>  $chosen  uids of bills, or Receipt::OLD_BALANCE
+     */
+    public function payFor(Receipt $receipt, array $chosen): void
+    {
+        if (! $chosen) {
+            return;
+        }
+
+        $paise = fn (string|float $rupees) => (int) round((float) $rupees * 100);
+        $party = $receipt->party->fresh();
+        $due = Bill::whereBelongsTo($party)->whereBelongsTo($receipt->branch)->whereIn('uid', $chosen)->open()->withReceived()->oldestFirst()->get()->toBase()
+            ->map(fn ($bill) => ['id' => $bill->id, 'due' => $paise($bill->balance())]);
+
+        if (in_array(Receipt::OLD_BALANCE, $chosen, true) && $party->old_balance_branch_id === $receipt->branch_id && $party->oldBalanceDue() > 0) {
+            $due->prepend(['id' => null, 'due' => $paise($party->oldBalanceDue())]);
+        }
+
+        if ($due->count() !== count($chosen)) {
+            throw ValidationException::withMessages(['bills' => 'One of the chosen bills has nothing to pay any more. Choose again.']);
+        }
+
+        $free = $paise($receipt->amount);
+
+        foreach ($due as $bill) {
+            if ($part = min($bill['due'], $free)) {
+                $free -= $part;
+                $receipt->allocations()->create(['invoice_id' => $bill['id'], 'amount' => InvoiceMath::rupees($part), 'balance' => InvoiceMath::rupees($bill['due'] - $part)]);
             }
         }
     }

@@ -26,6 +26,9 @@ class Receipt extends Model
 
     public const LABEL = 'Payment receipt';
 
+    /** Stands for the customer's old balance among the uids of the bills a payment is for. */
+    public const OLD_BALANCE = 'old';
+
     public const STATUSES = ['received' => ['Received', 'chip--ok'], 'cancelled' => ['Cancelled', 'chip--muted']];
 
     protected $fillable = ['party_id', 'bank_account_id', 'receipt_date', 'amount', 'method', 'reference', 'notes', 'seller', 'buyer'];

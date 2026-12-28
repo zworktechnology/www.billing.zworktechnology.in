@@ -3,7 +3,7 @@
 @use('App\Models\Expense')
 
 @section('title', 'Expense categories')
-@section('subtitle', 'Petty cash and other expenses each have their own list, used in every branch.')
+@section('subtitle', 'Petty cash, personal and other expenses each have their own list, used in every branch.')
 
 @section('actions')
     @can('expenses.view') <a href="{{ route('expenses.index') }}" class="btn btn-outline"><i class="ri-arrow-left-line"></i> Expenses</a> @endcan

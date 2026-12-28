@@ -4,10 +4,10 @@
 @section('subtitle', $receipt->exists ? 'Payment receipt of ' . $branch->name . '. The number and customer stay the same.' : 'For ' . $branch->name . '. The number is given when you save.')
 
 @push('styles')
-    <link href="{{ asset('assets/css/invoice.css') }}?v=18" rel="stylesheet">
+    <link href="{{ asset('assets/css/invoice.css') }}?v=19" rel="stylesheet">
 @endpush
 @push('scripts')
-    <script src="{{ asset('assets/js/receipt.js') }}?v=2" defer></script>
+    <script src="{{ asset('assets/js/receipt.js') }}?v=3" defer></script>
 @endpush
 
 @php
@@ -84,9 +84,11 @@
             <div class="panel__head">
                 <div>
                     <h2 id="sec-split" class="panel__title">Where the money goes</h2>
-                    <p class="split__rule">An old balance is paid first, then the oldest unpaid invoice.</p>
+                    <p class="split__rule">Tick the bills this payment is for. If you tick none, an old balance is paid first, then the oldest unpaid invoice.</p>
+                    @error('bills') <div class="invalid-feedback d-block">{{ $message }}</div> @enderror
                 </div>
             </div>
+            <input type="hidden" name="bills[]" value="">
             <div class="empty" data-split-empty><span>Choose a customer to see the unpaid invoices.</span></div>
             <div class="table-responsive" data-split-table hidden>
                 <table class="data-table data-table--tight">
@@ -98,6 +100,8 @@
             <p class="split__advance" data-split-advance aria-live="polite" hidden></p>
         </section>
         <script type="application/json" data-open-bills>@json((object) $open)</script>
+        <script type="application/json" data-paid-bills>@json($new ? [] : $ticked)</script>
+        <script type="application/json" data-ticked-bills>@json(array_values(array_filter((array) old('bills', $ticked))))</script>
 
         <div class="panel mt-3">
             <div class="form-bar panel__foot">

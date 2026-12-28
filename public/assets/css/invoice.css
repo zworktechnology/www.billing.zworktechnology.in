@@ -60,6 +60,9 @@
 .split tfoot td:last-child { padding-right: 24px; }
 .split tr.is-paid { background: var(--a-ok-soft); }
 .split tr.is-paid .split__paid { color: var(--a-ok); font-weight: 600; }
+.split__pick { display: inline-flex; gap: 10px; align-items: center; color: var(--a-text); font-weight: 600; cursor: pointer; }
+.split__pick .form-check-input { flex: none; margin: 0; cursor: pointer; }
+.split__pick .form-check-input:not(:checked) { border-color: var(--a-faint); background-color: #fff; }
 .split__advance { margin: 0; padding: 14px 24px; border-top: 1px solid var(--a-border); color: var(--a-text); font-size: 13.5px; font-weight: 500; }
 .split [hidden] { display: none; }
 .inv-side .fy-facts small { color: var(--a-muted); font-size: 12px; }

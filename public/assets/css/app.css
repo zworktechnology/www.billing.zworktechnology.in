@@ -949,7 +949,7 @@ img.is-photo { object-fit: cover; background: var(--a-surface-2); }
 
 /* ---------- Expenses ---------- */
 
-.exp-types { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-bottom: 20px; overflow: hidden; }
+.exp-types { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-bottom: 20px; overflow: hidden; }
 .exp-types a { display: block; padding: 16px 18px; border-left: 1px solid var(--a-border); box-shadow: inset 0 0 0 transparent; color: var(--a-muted); font-size: 13px; text-decoration: none; }
 .exp-types a:first-child { border-left: 0; }
 .exp-types a:hover { background: var(--a-surface-2); }
@@ -958,16 +958,17 @@ img.is-photo { object-fit: cover; background: var(--a-surface-2); }
 .exp-types strong { padding-top: 4px; color: var(--a-text); font-size: 17px; font-weight: 600; }
 .exp-types small { padding-top: 3px; font-size: 12.5px; }
 .exp-types a.is-active span { color: var(--a-text); font-weight: 600; }
-@media (max-width: 1399.98px) {
-    .exp-types { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .exp-types a:nth-child(3n + 1) { border-left: 0; }
+@media (max-width: 1599.98px) {
+    .exp-types { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .exp-types a:first-child { grid-column: span 2; }
+    .exp-types a:nth-child(4) { border-left: 0; }
     .exp-types a:nth-child(n + 4) { border-top: 1px solid var(--a-border); }
 }
 @media (max-width: 767.98px) {
     .exp-types { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .exp-types a:nth-child(n) { border-top: 0; border-left: 1px solid var(--a-border); }
-    .exp-types a:nth-child(odd) { border-left: 0; }
-    .exp-types a:nth-child(n + 3) { border-top: 1px solid var(--a-border); }
+    .exp-types a:first-child, .exp-types a:nth-child(even) { border-left: 0; }
+    .exp-types a:nth-child(n + 2) { border-top: 1px solid var(--a-border); }
 }
 .exp-about { margin: 0; color: var(--a-muted); font-size: 13px; }
 
@@ -990,7 +991,7 @@ img.is-photo { object-fit: cover; background: var(--a-surface-2); }
 .kind { flex-wrap: wrap; }
 
 /* New expense: choose its type */
-.exp-pick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px; }
+.exp-pick { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px; }
 .exp-pick a { display: flex; gap: 12px; align-items: center; min-width: 0; padding: 14px 16px; border: 1px solid var(--a-border); border-radius: var(--z-radius-lg); background: var(--a-surface); color: var(--a-text); text-decoration: none; }
 .exp-pick a:hover { background: var(--a-surface-2); }
 .exp-pick a.is-active { border-color: var(--a-primary); box-shadow: inset 0 0 0 1px var(--a-primary); }

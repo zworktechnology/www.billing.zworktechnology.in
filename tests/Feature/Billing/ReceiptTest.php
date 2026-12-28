@@ -114,6 +114,46 @@ class ReceiptTest extends AdminTestCase
         $this->get("/payment-receipts?q={$three->number}")->assertSee($second->number)->assertDontSee($first->number);
     }
 
+    public function test_a_payment_can_be_for_chosen_bills(): void
+    {
+        $one = $this->bill('4600', '2026-12-01');
+        $two = $this->bill('4342', '2026-12-02', TaxInvoice::class);
+        $three = $this->bill('1000', '2026-12-03');
+        $this->get("/tax-invoices/{$two->uid}")->assertSee("customer={$this->customer->uid}&amp;bill={$two->uid}", false);
+        $this->get("/payment-receipts/create?customer={$this->customer->uid}&bill={$two->uid}")->assertOk()->assertSee('data-ticked-bills>["'.$two->uid.'"]', false);
+
+        // The chosen bill first; what is more goes to the oldest one.
+        $receipt = $this->pay('4000', ['bills' => ['', $two->uid]]);
+        $this->assertSame([$two->number => '4000.00'], $this->split($receipt));
+        $page = "/payment-receipts/{$receipt->uid}";
+        $this->get("{$page}/edit")->assertOk()->assertSee('data-ticked-bills>["'.$two->uid.'"]', false);
+
+        // A new amount stays with the chosen bill. Other bills move it, and nothing ticked is the oldest first.
+        $this->put($page, $this->payInput('5000', ['bills' => ['', $two->uid]]))->assertSessionHasNoErrors();
+        $this->assertSame([$two->number => '4342.00', $one->number => '658.00'], $this->split($receipt));
+        $before = $receipt->allocations()->pluck('id')->all();
+        $this->put($page, $this->payInput('5000', ['bills' => ['', $one->uid, $two->uid]]))->assertSessionHasNoErrors();
+        $this->assertSame($before, $receipt->allocations()->pluck('id')->all());
+        $this->put($page, $this->payInput('5000', ['bills' => ['', $three->uid, $two->uid]]))->assertSessionHasNoErrors();
+        $this->assertSame([$two->number => '4342.00', $three->number => '658.00'], $this->split($receipt));
+        $this->put($page, $this->payInput('5000', ['bills' => ['']]))->assertSessionHasNoErrors();
+        $this->assertSame([$one->number => '4600.00', $two->number => '400.00'], $this->split($receipt));
+
+        // Paid meanwhile, someone else's, or not a bill at all: nothing is saved.
+        foreach ([[$one->uid], ['nope'], ['old'], [$two->uid, $one->uid]] as $bills) {
+            $this->post('/payment-receipts', $this->payInput('10', ['bills' => $bills]))->assertSessionHasErrors('bills');
+        }
+        $this->post('/payment-receipts', $this->payInput('10', ['bills' => 'x']))->assertSessionHasErrors('bills');
+        $this->assertSame([1, 1, '5000.00'], [Receipt::count(), BankEntry::count(), $receipt->fresh()->amount]);
+
+        // An invoice can be paid before the old balance, and the old balance can be chosen.
+        $this->saveOldBalance('500');
+        $this->assertSame([$three->number => '300.00'], $this->split($this->pay('300', ['bills' => [$three->uid]])));
+        $this->assertSame(500.0, $this->customer->fresh()->oldBalanceDue());
+        $this->pay('200', ['bills' => ['old']]);
+        $this->assertSame(300.0, $this->customer->fresh()->oldBalanceDue());
+    }
+
     private function saveOldBalance(string $amount, array $change = []): void
     {
         $this->put("/customers/{$this->customer->uid}", $change + [

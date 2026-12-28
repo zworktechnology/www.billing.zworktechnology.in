@@ -51,7 +51,7 @@
         <button type="button" class="btn {{ $convert || $collect ? 'btn-outline' : 'btn-primary' }}" data-print="{{ $fileName }}"><i class="ri-printer-line"></i> Print</button>
         @endcan
         @if ($collect)
-            <a href="{{ DocumentLink::to('create', \App\Models\Receipt::class) }}?customer={{ $document->party->uid }}" class="btn btn-primary"><i class="ri-hand-coin-line"></i> Record payment</a>
+            <a href="{{ DocumentLink::to('create', \App\Models\Receipt::class) }}?customer={{ $document->party->uid }}&amp;bill={{ $document->uid }}" class="btn btn-primary"><i class="ri-hand-coin-line"></i> Record payment</a>
         @endif
         @if ($convert)
             <div class="dropdown">
