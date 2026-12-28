@@ -258,6 +258,43 @@ class ExpenseTest extends AdminTestCase
         $this->post('/expense-categories', ['type' => 'personal', 'name' => 'School fees'])->assertSessionHasNoErrors();
     }
 
+    public function test_the_type_can_be_changed(): void
+    {
+        $this->branch->forceFill(['files_gst' => true, 'gstin' => '27AAPFU0939F1ZV'])->save();
+        $expense = $this->spend('other', ['gst_amount' => '100', 'supplier_gstin' => '33DOKPR5517E1ZV', 'paid_to' => 'Ravi']);
+        $page = "/expenses/{$expense->uid}";
+        $this->assertSame('100.00', $expense->gst_amount);
+
+        $this->get("{$page}/edit")->assertOk()->assertSee("{$page}/edit?type=personal")->assertDontSee('The type changes from');
+        $this->get("{$page}/edit?type=personal")->assertOk()->assertSee('The type changes from Other to Personal when you save.')->assertSee('Shopping</option>', false)->assertSee('value="Ravi"', false);
+        $this->assertSame('other', $expense->fresh()->type); // only looking changes nothing
+
+        $this->put($page, $this->input('personal', ['category' => $this->rent->uid]))->assertSessionHasErrors('category');
+        $this->put($page, $this->input('other', ['type' => 'gift']))->assertSessionHasErrors('type');
+        $this->assertSame('other', $expense->fresh()->type);
+
+        // The GST is no longer claimed, and the bank entry follows.
+        $this->put($page, $this->input('personal', ['paid_to' => 'Ravi']))->assertSessionHasNoErrors();
+        $expense->refresh();
+        $this->assertSame(['personal', 'Shopping', null, null, 'Personal · Shopping'], [$expense->type, $expense->category->name, $expense->gst_amount, $expense->supplier_gstin, $expense->bankEntry->details]);
+        $this->assertSame([99000.0, 1], [$this->bank->fresh()->balance(), BankEntry::count()]);
+
+        $this->get("{$page}/edit?type=salary")->assertOk()->assertSee('value="2026-12" selected', false);
+        $vendor = Party::factory()->create(['type' => 'vendor', 'company_name' => 'Meta Ads']);
+        $client = Party::factory()->create();
+        $vendor->branches()->sync([$this->branch->id]);
+        $client->branches()->sync([$this->branch->id]);
+        $this->put($page, $this->input('client', ['customer' => $client->uid, 'vendor' => $vendor->uid]))->assertSessionHasNoErrors();
+        $this->assertSame([$client->id, null], [$expense->fresh()->party_id, $expense->fresh()->expense_category_id]);
+        $this->get("{$page}/edit?type=petty_cash")->assertOk()->assertSee('value="Meta Ads"', false); // the vendor's name stays
+
+        foreach (['salary', 'credit_card', 'petty_cash', 'other'] as $type) {
+            $this->put($page, $this->input($type))->assertSessionHasNoErrors();
+            $this->assertSame([$type, null, null], [$expense->fresh()->type, $expense->fresh()->party_id, $expense->fresh()->vendor_id]);
+        }
+        $this->assertNull($expense->fresh()->salary_month);
+    }
+
     public function test_permissions_are_enforced(): void
     {
         $expense = $this->spend('other');

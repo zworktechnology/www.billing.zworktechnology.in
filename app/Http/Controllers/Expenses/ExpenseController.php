@@ -140,9 +140,16 @@ class ExpenseController extends Controller implements HasMiddleware
         ]);
     }
 
-    public function edit(Expense $expense): View|RedirectResponse
+    /** With ?type=personal the form of that type opens; the type changes when it is saved. */
+    public function edit(Request $request, Expense $expense): View|RedirectResponse
     {
-        return $this->refuseClosed($expense) ?? $this->form($expense, $expense->branch);
+        if ($refused = $this->refuseClosed($expense)) {
+            return $refused;
+        }
+
+        $this->changeType($expense, $this->type($request->query('type') ?? $request->old('type')));
+
+        return $this->form($expense, $expense->branch);
     }
 
     public function update(Request $request, Expense $expense): RedirectResponse
@@ -151,6 +158,7 @@ class ExpenseController extends Controller implements HasMiddleware
             return $refused;
         }
 
+        $this->changeType($expense, $request->validate(['type' => ['sometimes', 'required', Rule::in(array_keys(Expense::TYPES))]])['type'] ?? null);
         $expense->fill($this->validated($request, $expense, $expense->branch));
 
         $this->withFile($request, $expense, function () use ($request, $expense) {
@@ -217,6 +225,21 @@ class ExpenseController extends Controller implements HasMiddleware
         }
 
         $this->files->delete($new === $old ? null : $old);
+    }
+
+    /** Not saved yet. What the new type asks for starts with what is known. */
+    private function changeType(Expense $expense, ?string $type): void
+    {
+        if ($type === null || $type === $expense->type) {
+            return;
+        }
+
+        $expense->paid_to ??= $expense->vendor?->displayName();
+        $expense->forceFill(['type' => $type]);
+
+        if ($type === 'salary') {
+            $expense->salary_month ??= $expense->expense_date->startOfMonth();
+        }
     }
 
     private function type(mixed $type): ?string
@@ -406,7 +429,9 @@ class ExpenseController extends Controller implements HasMiddleware
             'method' => $method,
             'reference' => $data['reference'] ?? null,
             'notes' => $type === 'credit_card' ? $data['notes'] ?? null : $expense->notes,
-        ] + ($gst ? ['gst_amount' => $data['gst_amount'] ?? null, 'supplier_gstin' => $data['supplier_gstin'] ?? null] : []);
+        ] + ($gst ? ['gst_amount' => $data['gst_amount'] ?? null, 'supplier_gstin' => $data['supplier_gstin'] ?? null] : [])
+            // After a change to a type without GST nothing is left to claim
+            + (in_array($type, Expense::WITHOUT_GST, true) ? ['gst_amount' => null, 'supplier_gstin' => null] : []);
     }
 
     private function record(string $what, Request $request, Expense $expense, array $more = []): void

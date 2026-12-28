@@ -19,16 +19,17 @@
 @endpush
 
 @section('content')
-    @unless ($expense->exists)
+    @if ($accounts->isNotEmpty() || ! $expense->exists)
         <nav class="exp-pick" aria-label="Type of expense">
             @foreach (Expense::TYPES as $key => $t)
-                <a href="{{ route('expenses.create', ['type' => $key]) }}" class="{{ $type === $key ? 'is-active' : '' }}" @if ($type === $key) aria-current="page" @endif>
+                <a href="{{ $expense->exists ? route('expenses.edit', [$expense, 'type' => $key]) : route('expenses.create', ['type' => $key]) }}" class="{{ $type === $key ? 'is-active' : '' }}" @if ($type === $key) aria-current="page" @endif>
                     <i class="{{ $t['icon'] }}" aria-hidden="true"></i>
                     <span><strong>{{ $t['label'] }}</strong><small>{{ $t['hint'] }}</small></span>
                 </a>
             @endforeach
         </nav>
-    @endunless
+        @if ($expense->exists && $expense->isDirty('type')) <p class="exp-about mb-3">The type changes from {{ Expense::TYPES[$expense->getOriginal('type')]['label'] }} to {{ $about['label'] }} when you save.</p> @endif
+    @endif
 
     @if ($accounts->isEmpty())
         <section class="panel">
@@ -43,9 +44,9 @@
     <form method="POST" action="{{ $expense->exists ? route('expenses.update', $expense) : route('expenses.store') }}" data-submit-once data-expense-form class="party-form" enctype="multipart/form-data" novalidate>
         @csrf
         @if ($expense->exists) @method('PUT') @else
-            <input type="hidden" name="type" value="{{ $type }}">
             <input type="hidden" name="branch" value="{{ $branch->uid }}">
         @endif
+        <input type="hidden" name="type" value="{{ $type }}">
 
         @if ($errors->any()) <div class="alert alert-danger">Nothing was saved yet. Please fix the fields marked in red. If you chose a file, choose it again.</div> @endif
 
