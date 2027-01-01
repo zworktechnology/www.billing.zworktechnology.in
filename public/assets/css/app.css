@@ -808,6 +808,7 @@ img.is-photo { object-fit: cover; background: var(--a-surface-2); }
 
 @media (max-width: 575.98px) {
     .page-head .d-flex.gap-2, .panel__foot .d-flex.gap-2 { grid-auto-flow: row; grid-template-columns: 1fr 1fr; width: 100%; }
+    .page-head .d-flex.gap-2 > :nth-child(3):last-child { grid-column: 1 / -1; } /* three buttons: the last one gets its own row */
 }
 
 /* ---------- Customers & vendors ---------- */
@@ -1020,6 +1021,8 @@ img.is-photo { object-fit: cover; background: var(--a-surface-2); }
 .filters__row > .toolbar__search { flex: 2 1 170px; max-width: 320px; }
 .app-body .filters__row > .toolbar__search .form-control { width: 100%; }
 .app-body .filters__row > .form-select:not(.select2-hidden-accessible), .filters .filters__row > .select2-container--app { flex: 1 1 122px; min-width: 0; max-width: 190px; }
+/* The month is always readable: "September 2026" */
+.app-body .filters__row > .form-select[name="period"]:not(.select2-hidden-accessible), .filters .filters__row > [name="period"] + .select2-container--app { min-width: 146px; }
 .filters .filters__row .select2-selection--single .select2-selection__rendered { padding: 0 26px 0 10px; }
 .filters .filters__row .select2-selection__arrow { right: 8px; }
 .filters__row > .seg { flex: none; margin-left: auto; }

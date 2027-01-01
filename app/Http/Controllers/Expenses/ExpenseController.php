@@ -16,6 +16,7 @@ use App\Services\ExpenseFiles;
 use App\Support\CardBills;
 use App\Support\Gstin;
 use App\Support\Letterhead;
+use App\Support\ListReport;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -39,7 +40,7 @@ class ExpenseController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:expenses.view', only: ['index', 'show', 'file']),
+            new Middleware('permission:expenses.view', only: ['index', 'report', 'show', 'file']),
             new Middleware('permission:expenses.create', only: ['create', 'store']),
             new Middleware('permission:expenses.update', only: ['edit', 'update']),
             new Middleware('permission:expenses.delete', only: ['destroy']),
@@ -48,10 +49,48 @@ class ExpenseController extends Controller implements HasMiddleware
 
     public function index(Request $request): View
     {
+        ['branch' => $branch, 'everywhere' => $everywhere, 'type' => $type, 'month' => $month, 'bill' => $bill, 'cards' => $cards, 'scope' => $scope, 'found' => $found] = $list = $this->listing($request);
+
+        return view('expenses.index', [
+            'branch' => $branch,
+            'everywhere' => $everywhere,
+            'type' => $type,
+            'month' => $month,
+            'months' => $this->months($bill ? 'all' : $month),
+            'bills' => $list['bills'],
+            'cards' => $request->user()->can('banks.view') ? $cards->map(fn ($c) => new CardBills($c))->filter(fn ($c) => $type === 'credit_card' || $bill || $c->due > 0) : collect(),
+            'categories' => $list['categories'],
+            'category' => $list['category'],
+            'sums' => $scope()->groupBy('type')->selectRaw('type, sum(amount) as total, count(*) as number')->get()->keyBy('type'),
+            'expenses' => $found()->orderByDesc('expense_date')->orderByDesc('id')->paginate(25)->withQueryString(),
+        ]);
+    }
+
+    /** Everything the list shows with these filters, on one A4 paper to download or print. */
+    public function report(Request $request): View|RedirectResponse
+    {
+        ['branch' => $branch, 'everywhere' => $everywhere, 'type' => $type, 'month' => $month, 'category' => $category, 'search' => $search] = $list = $this->listing($request);
+
+        if (! $branch) {
+            return redirect()->route('expenses.index')->with('warning', 'Add a branch first.');
+        }
+
+        $about = [$type ? 'Type: '.Expense::TYPES[$type]['label'] : null, $category ? 'Category: '.$category->name : null, $search ? 'Search: '.$search : null];
+        $period = ($list['bills'] + $this->months($list['bill'] ? 'all' : $month))[$month];
+
+        return view('reports.list', ListReport::expenses($list['found']()->orderBy('expense_date')->orderBy('id')->get(), $period, $branch, $everywhere, $about) + [
+            'back' => route('expenses.index', array_filter(['branch' => $everywhere ? 'all' : 'this', 'type' => $type, 'month' => $month, 'category' => $category?->uid, 'q' => $search])),
+        ]);
+    }
+
+    /** What the filters in the address choose. "scope" has all types of the month, "found" only what the list shows. @return array<string, mixed> */
+    private function listing(Request $request): array
+    {
         $branch = $this->current->get($request->user());
         $everywhere = $this->current->listsAll($request, $branch, Expense::class);
         $type = $this->type($request->query('type'));
         $month = $request->query('month');
+        $search = is_string($request->query('q')) ? trim($request->query('q')) : null;
         $cards = BankAccount::where('type', 'card')->where('is_active', true)->when(! $everywhere, fn ($q) => $q->whereHas('branches', fn ($b) => $b->whereKey($branch?->id)))->orderBy('name')->get();
         $bills = $this->cardBills($cards);
         $bill = is_string($month) && isset($bills[$month]) ? CarbonImmutable::parse($month) : null;
@@ -67,24 +106,12 @@ class ExpenseController extends Controller implements HasMiddleware
             // One card bill: what was spent on the cards billed that day
             ->when($bill, fn ($q) => $q->whereBetween('expense_date', [$bill->subMonth(), $bill->subDay()->endOfDay()])
                 ->whereIn('bank_account_id', $cards->filter(fn ($c) => $c->billDay() === $bill->day)->modelKeys()));
+        $found = fn () => $scope()->with(['branch:id,code,name', 'account:id,uid,name,type', 'category', 'party', 'vendor', 'creator:id,name'])
+            ->search($search)
+            ->when($type, fn ($q) => $q->where('type', $type))
+            ->when($category, fn ($q) => $q->whereBelongsTo($category, 'category'));
 
-        return view('expenses.index', [
-            'branch' => $branch,
-            'everywhere' => $everywhere,
-            'type' => $type,
-            'month' => $month,
-            'months' => $this->months($bill ? 'all' : $month),
-            'bills' => $bills,
-            'cards' => $request->user()->can('banks.view') ? $cards->map(fn ($c) => new CardBills($c))->filter(fn ($c) => $type === 'credit_card' || $bill || $c->due > 0) : collect(),
-            'categories' => $categories,
-            'category' => $category,
-            'sums' => $scope()->groupBy('type')->selectRaw('type, sum(amount) as total, count(*) as number')->get()->keyBy('type'),
-            'expenses' => $scope()->with(['branch:id,code,name', 'account:id,uid,name,type', 'category', 'party', 'vendor', 'creator:id,name'])
-                ->search(is_string($request->query('q')) ? $request->query('q') : null)
-                ->when($type, fn ($q) => $q->where('type', $type))
-                ->when($category, fn ($q) => $q->whereBelongsTo($category, 'category'))
-                ->orderByDesc('expense_date')->orderByDesc('id')->paginate(25)->withQueryString(),
-        ]);
+        return compact('branch', 'everywhere', 'type', 'month', 'search', 'cards', 'bills', 'bill', 'categories', 'category', 'scope', 'found');
     }
 
     public function create(Request $request): View|RedirectResponse

@@ -154,6 +154,9 @@
 
 .panel + .paper-frame { margin-top: 20px; }
 
+/* A date and many columns: the number beside the date stays on one line. */
+.paper__items.paper__ledger.paper__names :is(th, td):nth-child(2) { white-space: nowrap; }
+
 /* On the page only for printing and downloading; the screen shows the figures in a table. */
 .paper-frame--hidden { position: fixed; top: 0; left: -10000px; width: 794px; }
 
@@ -212,9 +215,6 @@
     .paper { width: 210mm; min-height: 296.5mm; zoom: 1; box-shadow: none; }
     .paper.is-long { page: long; min-height: 0; }
 }
-
-/* Three buttons on a phone: the last one gets its own row. */
-@media (max-width: 575.98px) { .page-head .d-flex.gap-2 > :nth-child(3):last-child { grid-column: 1 / -1; } }
 
 /* Back to the list, above an invoice shown inside a customer's page. */
 .back-link { display: inline-flex; gap: 6px; align-items: center; margin-bottom: 6px; color: var(--a-muted); font-size: 13px; font-weight: 500; text-decoration: none; }

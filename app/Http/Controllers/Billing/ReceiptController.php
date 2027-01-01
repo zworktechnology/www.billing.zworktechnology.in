@@ -17,6 +17,7 @@ use App\Services\Settlement;
 use App\Support\DocumentLink;
 use App\Support\Letterhead;
 use App\Support\ListFilters;
+use App\Support\ListReport;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -41,7 +42,8 @@ class ReceiptController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:payment-receipts.view', only: ['index', 'show']),
+            new Middleware('permission:payment-receipts.view', only: ['index', 'report', 'show']),
+            new Middleware('permission:payment-receipts.download', only: ['report']),
             new Middleware('permission:payment-receipts.create', only: ['create', 'store']),
             new Middleware('permission:payment-receipts.update', only: ['edit', 'update']),
             new Middleware('permission:payment-receipts.cancel', only: ['cancel']),
@@ -50,6 +52,54 @@ class ReceiptController extends Controller implements HasMiddleware
     }
 
     public function index(Request $request): View
+    {
+        [$branch, $everywhere, $filters, $here, $found] = $this->listing($request);
+        $received = fn () => $here(Receipt::query())->whereNull('cancelled_at');
+        $dated = fn () => $filters->within($received());
+        $open = fn () => $here(Bill::query())->open();
+        $unpaid = $open()->count();
+        $old = Party::oldBalances($everywhere ? null : $branch);
+        $used = ReceiptAllocation::whereHas('receipt', fn ($q) => $here($q)->whereNull('cancelled_at'))->sum('amount');
+        $count = fn (Builder $all) => $filters->within($all)->count();
+
+        return view('receipts.index', [
+            'filters' => $filters,
+            'customers' => $filters->customers($here(Receipt::query())),
+            'sums' => $filters->any() ? ['Received' => (float) $found()->whereNull('cancelled_at')->sum('amount')] : [],
+            'branch' => $branch,
+            'everywhere' => $everywhere,
+            'here' => Receipt::where('branch_id', $branch?->id)->exists(),
+            'counts' => ['this' => $count(Receipt::where('branch_id', $branch?->id)), 'all' => $count(Receipt::query())],
+            'figures' => [
+                $filters->isCurrentMonth() ? 'Received this month' : 'Received' => [Money::inr((float) $dated()->sum('amount')), ($number = $dated()->count()).' '.Str::plural('payment', $number).', '.$filters->label()],
+                'To receive' => [Money::inr(round(Bill::outstanding($open()) + $old, 2)), implode(', ', array_filter([$unpaid ? $unpaid.' unpaid '.Str::plural('invoice', $unpaid) : null, $old > 0 ? 'old balance '.Money::inr($old) : null])) ?: 'Everything is paid'],
+                'Advance' => [Money::inr(round((float) $received()->sum('amount') - (float) $used, 2)), 'Paid, but not on an invoice yet'],
+            ],
+            'receipts' => $found()->with(['party', 'branch:id,code,name', 'account:id,name', 'allocations.invoice'])
+                ->orderByDesc('receipt_date')->orderByDesc('id')->paginate(20)->withQueryString(),
+        ]);
+    }
+
+    /** Everything the list shows with these filters, on one A4 paper to download or print. */
+    public function report(Request $request): View|RedirectResponse
+    {
+        [$branch, $everywhere, $filters, , $found] = $this->listing($request);
+
+        if (! $branch) {
+            return redirect()->route('payment-receipts.index')->with('warning', 'Add a branch first.');
+        }
+
+        $receipts = $found()->with(['party', 'branch:id,code,name', 'account:id,name', 'allocations.invoice'])->orderBy('receipt_date')->orderBy('id')->get();
+
+        return view('reports.list', ListReport::receipts($receipts, $branch, $everywhere, $filters) + ['back' => route('payment-receipts.index', ['branch' => $everywhere ? 'all' : 'this'] + $filters->query())]);
+    }
+
+    /**
+     * The branch, whether all branches are shown, the filters, what keeps a query to the branch, and the receipts the filters leave.
+     *
+     * @return array{0: ?Branch, 1: bool, 2: ListFilters, 3: Closure(Builder): Builder, 4: Closure(): Builder}
+     */
+    private function listing(Request $request): array
     {
         $branch = $this->current->get($request->user());
         $everywhere = $this->current->listsAll($request, $branch, Receipt::class);
@@ -60,12 +110,6 @@ class ReceiptController extends Controller implements HasMiddleware
         ]);
         ['status' => $status, 'account' => $account, 'method' => $method] = $filters->chosen;
         $here = fn (Builder $q) => $q->when(! $everywhere, fn ($w) => $w->where('branch_id', $branch?->id));
-        $received = fn () => $here(Receipt::query())->whereNull('cancelled_at');
-        $month = fn () => $received()->whereBetween('receipt_date', [today()->startOfMonth(), today()->endOfMonth()]);
-        $open = fn () => $here(Bill::query())->open();
-        $unpaid = $open()->count();
-        $old = Party::oldBalances($everywhere ? null : $branch);
-        $used = ReceiptAllocation::whereHas('receipt', fn ($q) => $here($q)->whereNull('cancelled_at'))->sum('amount');
 
         $found = fn () => $filters->apply($here(Receipt::query()))
             ->when($status, fn (Builder $q) => $status === 'cancelled' ? $q->whereNotNull('cancelled_at') : $q->whereNull('cancelled_at'))
@@ -73,22 +117,7 @@ class ReceiptController extends Controller implements HasMiddleware
             ->when($account, fn (Builder $q) => $q->whereHas('account', fn ($a) => $a->where('uid', $account)))
             ->when($method, fn (Builder $q) => $q->where('method', $method));
 
-        return view('receipts.index', [
-            'filters' => $filters,
-            'customers' => $filters->customers($here(Receipt::query())),
-            'sums' => $filters->any() ? ['Received' => (float) $found()->whereNull('cancelled_at')->sum('amount')] : [],
-            'branch' => $branch,
-            'everywhere' => $everywhere,
-            'here' => Receipt::where('branch_id', $branch?->id)->count(),
-            'total' => Receipt::count(),
-            'figures' => [
-                'Received this month' => [Money::inr((float) $month()->sum('amount')), $month()->count().' in '.today()->format('F Y')],
-                'To receive' => [Money::inr(round(Bill::outstanding($open()) + $old, 2)), implode(', ', array_filter([$unpaid ? $unpaid.' unpaid '.Str::plural('invoice', $unpaid) : null, $old > 0 ? 'old balance '.Money::inr($old) : null])) ?: 'Everything is paid'],
-                'Advance' => [Money::inr(round((float) $received()->sum('amount') - (float) $used, 2)), 'Paid, but not on an invoice yet'],
-            ],
-            'receipts' => $found()->with(['party', 'branch:id,code,name', 'account:id,name', 'allocations.invoice'])
-                ->orderByDesc('receipt_date')->orderByDesc('id')->paginate(20)->withQueryString(),
-        ]);
+        return [$branch, $everywhere, $filters, $here, $found];
     }
 
     public function show(Receipt $receipt): View
@@ -286,7 +315,7 @@ class ReceiptController extends Controller implements HasMiddleware
 
         $this->log->record('payment_receipt.deleted', $request->user(), ['number' => $receipt->number, 'amount' => (string) $receipt->amount]);
 
-        return redirect()->to(DocumentLink::to('index', Receipt::class))->with('success', "{$receipt->number} deleted.".($undone ? ' Its invoices are to be paid again, and the money is taken out of the bank account.' : ''));
+        return redirect()->to(DocumentLink::month($receipt))->with('success', "{$receipt->number} deleted.".($undone ? ' Its invoices are to be paid again, and the money is taken out of the bank account.' : ''));
     }
 
     /* ---------------------------------------------------------------- */

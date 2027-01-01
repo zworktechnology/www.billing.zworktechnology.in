@@ -81,13 +81,15 @@ class FilterTest extends AdminTestCase
         $receipts = ['bill' => $this->pay($asha, $hdfc, '1400', '2026-11-10', 'upi'), 'advance' => $this->pay($chitra, $yes, '500', '2026-12-10', 'cheque')];
 
         $url = '/tax-invoices?';
-        $this->assertList($url, $all, array_keys($all));
+        $this->assertList($url, $all, ['unpaid', 'cancelled']); // the current month
+        $this->assertList("{$url}status=open", $all, ['unpaid']);
+        $this->assertList("{$url}period=all", $all, array_keys($all));
         foreach (array_keys($all) as $status) {
             $this->assertSame($status, TaxInvoice::find($all[$status]->id)->status());
-            $this->assertList("{$url}status={$status}", $all, [$status]);
+            $this->assertList("{$url}period=all&status={$status}", $all, [$status]);
         }
-        $this->assertList("{$url}status=open", $all, ['part', 'overdue', 'unpaid']);
-        $this->assertList("{$url}customer={$bala->uid}", $all, ['overdue', 'unpaid']);
+        $this->assertList("{$url}period=all&status=open", $all, ['part', 'overdue', 'unpaid']);
+        $this->assertList("{$url}period=all&customer={$bala->uid}", $all, ['overdue', 'unpaid']);
         $this->assertList("{$url}customer={$bala->uid}&period=2026-12", $all, ['unpaid']);
         $this->assertList("{$url}period=2026-11", $all, ['part', 'overdue']);
         $this->assertList("{$url}period=fy", $all, array_keys($all));
@@ -95,20 +97,21 @@ class FilterTest extends AdminTestCase
         $this->assertList("{$url}period=dates&from=2026-11-05&to=2026-11-30", $all, ['part', 'overdue']);
         $this->assertList("{$url}period=dates&from=2026-11-30&to=2026-11-05", $all, ['part', 'overdue']); // the wrong way round
         $this->assertList("{$url}period=dates&from=2026-12-01", $all, ['unpaid', 'cancelled']);
-        $this->assertList("{$url}period=2026-13&status=x&customer=zz&from=abc&q[]=1", $all, array_keys($all)); // nonsense is ignored
+        $this->assertList("{$url}period=2026-13&status=x&customer=zz&from=abc&q[]=1", $all, ['unpaid', 'cancelled']); // nonsense is ignored
 
         // The sums are of what was found, without cancelled
         $this->get("{$url}period=2026-11")->assertSeeInOrder(['2 found', 'Total', '₹2,000.00', 'To receive', '₹1,600.00']);
-        $this->get($url)->assertDontSee('5 found');
+        $this->get($url)->assertDontSee('2 found');
 
-        $url = '/payment-receipts?';
+        $this->assertList('/payment-receipts', $receipts, ['advance']); // the current month
+        $url = '/payment-receipts?period=all&';
         $this->assertList("{$url}status=advance", $receipts, ['advance']);
         $this->assertList("{$url}status=received", $receipts, ['bill', 'advance']);
         $this->assertList("{$url}status=cancelled", $receipts, []);
         $this->assertList("{$url}account={$yes->uid}", $receipts, ['advance']);
         $this->assertList("{$url}method=upi", $receipts, ['bill']);
         $this->assertList("{$url}customer={$asha->uid}", $receipts, ['bill']);
-        $this->assertList("{$url}period=2026-12", $receipts, ['advance']);
+        $this->assertList('/payment-receipts?period=2026-11', $receipts, ['bill']);
     }
 
     public function test_proformas(): void
@@ -123,9 +126,10 @@ class FilterTest extends AdminTestCase
         $all['cancelled']->forceFill(['cancelled_at' => now()])->save();
         $this->make(TaxInvoice::class, $asha, '2026-12-01')->forceFill(['proforma_id' => $all['invoiced']->id])->save();
 
+        $this->assertList('/proformas', $all, ['open', 'expired']); // the current month
         foreach (array_keys($all) as $status) {
             $this->assertSame($status, Proforma::find($all[$status]->id)->status());
-            $this->assertList("/proformas?status={$status}", $all, [$status]);
+            $this->assertList("/proformas?period=all&status={$status}", $all, [$status]);
         }
         $this->assertList('/proformas?type=non-tax', $all, ['expired']);
         $this->assertList('/proformas?type=tax&period=2026-12', $all, ['open']);

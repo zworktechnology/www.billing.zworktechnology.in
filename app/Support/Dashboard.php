@@ -55,14 +55,14 @@ final class Dashboard
         if ($this->types) {
             $sum = $this->within($this->bills(), 'invoice_date')->toBase()->selectRaw('count(*) as number, sum(net) as net, sum(tax) as tax')->first();
             $figures['billed'] = [
-                'label' => 'Billed', 'value' => (float) $sum->net, 'url' => $this->billsUrl($all),
+                'label' => 'Billed', 'value' => (float) $sum->net, 'url' => $this->billsUrl($all + $this->period->query()),
                 'note' => self::count($sum->number, 'invoice').((float) $sum->tax > 0 ? ', GST '.Money::inr($sum->tax) : ''),
             ];
         }
 
         if ($this->user->can('payment-receipts.view')) {
             $sum = $this->within($this->receipts(), 'receipt_date')->toBase()->selectRaw('count(*) as number, sum(amount) as total')->first();
-            $figures['received'] = ['label' => 'Received', 'value' => (float) $sum->total, 'url' => route('payment-receipts.index', $all), 'note' => self::count($sum->number, 'payment')];
+            $figures['received'] = ['label' => 'Received', 'value' => (float) $sum->total, 'url' => route('payment-receipts.index', $all + $this->period->query()), 'note' => self::count($sum->number, 'payment')];
         }
 
         if ($this->user->can('expenses.view')) {
@@ -74,7 +74,7 @@ final class Dashboard
             $open = $this->bills()->open();
             $old = Party::oldBalances($this->branch);
             $figures['due'] = [
-                'label' => 'To receive', 'value' => round(Bill::outstanding(clone $open) + $old, 2), 'url' => $this->user->can('reports.ageing') ? $this->report('ageing.index') : $this->billsUrl($all),
+                'label' => 'To receive', 'value' => round(Bill::outstanding(clone $open) + $old, 2), 'url' => $this->user->can('reports.ageing') ? $this->report('ageing.index') : $this->billsUrl($all + ['period' => 'all']),
                 'note' => self::count($open->count(), 'unpaid invoice').' today'.($old > 0 ? ', old balance '.Money::inr($old) : ''),
             ];
         }
@@ -149,7 +149,7 @@ final class Dashboard
 
         if ($this->types && $number = ($late = $this->bills()->ofStatus('overdue'))->count()) {
             $list[] = ['icon' => 'ri-alarm-warning-line', 'tone' => 'danger', 'title' => self::count($number, 'overdue invoice'), 'note' => 'Past the due date',
-                'side' => Money::inr(Bill::outstanding($late)), 'url' => $this->billsUrl($all + ['status' => 'overdue'])];
+                'side' => Money::inr(Bill::outstanding($late)), 'url' => $this->billsUrl($all + ['period' => 'all', 'status' => 'overdue'])];
         }
 
         foreach ($may('banks.view') ? $this->accounts()->filter->isCard() : [] as $card) {
@@ -166,7 +166,7 @@ final class Dashboard
 
             if ($open->number) {
                 $list[] = ['icon' => 'ri-draft-line', 'tone' => 'info', 'title' => self::count($open->number, 'open proforma'), 'note' => 'Not made into an invoice yet',
-                    'side' => Money::inr($open->net), 'url' => route('proformas.index', $all + ['status' => 'open'])];
+                    'side' => Money::inr($open->net), 'url' => route('proformas.index', $all + ['period' => 'all', 'status' => 'open'])];
             }
         }
 
@@ -313,7 +313,7 @@ final class Dashboard
 
         if ($tax && count($this->types) === 2) {
             $bills = $this->own(TaxInvoice::query());
-            $tax = ($status ? $bills->ofStatus($status) : $bills)->exists();
+            $tax = ($status ? $bills->ofStatus($status) : ($query['period'] === 'all' ? $bills : $this->within($bills, 'invoice_date')))->exists();
         }
 
         return route(($tax ? TaxInvoice::MODULE : NonTaxInvoice::MODULE).'.index', $query);

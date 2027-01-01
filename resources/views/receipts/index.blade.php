@@ -5,9 +5,14 @@
 
 @section('actions')
     @if ($branch)
-        @can('payment-receipts.create')
-            <a href="{{ route('payment-receipts.create') }}" class="btn btn-primary"><i class="ri-add-line"></i> New receipt</a>
-        @endcan
+        <div class="d-flex gap-2">
+            @can('payment-receipts.download')
+                @include('reports.download', ['route' => 'payment-receipts.report', 'keep' => $filters->query()])
+            @endcan
+            @can('payment-receipts.create')
+                <a href="{{ route('payment-receipts.create') }}" class="btn btn-primary"><i class="ri-add-line"></i> New receipt</a>
+            @endcan
+        </div>
     @endif
 @endsection
 
@@ -28,8 +33,9 @@
         @if ($receipts->isEmpty())
             <div class="empty empty--lg">
                 <i class="ri-hand-coin-line" aria-hidden="true"></i>
-                <strong>{{ $filters->any() ? 'Nothing found' : 'No payment receipts yet' }}</strong>
-                <span>{{ $filters->any() ? 'Try another search or filter.' : 'Payments you record will be listed here.' }}</span>
+                @php([$title, $hint] = $filters->nothing('payment receipts', 'Payments you record will be listed here.'))
+                <strong>{{ $title }}</strong>
+                <span>{{ $hint }}</span>
             </div>
         @else
             @include('receipts.table', ['showCustomer' => true])

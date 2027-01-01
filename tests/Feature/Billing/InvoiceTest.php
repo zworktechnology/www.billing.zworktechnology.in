@@ -294,8 +294,8 @@ class InvoiceTest extends AdminTestCase
         $december = $this->make(change: ['invoice_date' => '2026-12-01']);
         $this->assertSame(['DEC01', 'ZW-2627-1226-001'], $code($december));
 
-        $this->get('/tax-invoices')->assertSeeInOrder(['Project code', 'ZW-2627-1226-001', 'DEC01', 'ZW-2627-1126-003', 'NOV05']);
-        $this->get('/tax-invoices?q=nov05')->assertSee('ZW-2627-1126-003')->assertDontSee('ZW-2627-1126-002')->assertDontSee('ZW-2627-1226-001');
+        $this->get('/tax-invoices?period=all')->assertSeeInOrder(['Project code', 'ZW-2627-1226-001', 'DEC01', 'ZW-2627-1126-003', 'NOV05']);
+        $this->get('/tax-invoices?period=all&q=nov05')->assertSee('ZW-2627-1126-003')->assertDontSee('ZW-2627-1126-002')->assertDontSee('ZW-2627-1226-001');
         $this->get("/tax-invoices/{$december->uid}")->assertSeeInOrder(['Summary', 'Project code', 'DEC01']);
     }
 

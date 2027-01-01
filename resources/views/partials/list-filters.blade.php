@@ -1,5 +1,5 @@
-{{-- The filters above an invoice or receipt list. Takes $route, $filters (ListFilters), $customers, $everywhere, $here, $total,
-     $hint (what the search finds), $sums (label => amount of what was found) and $found (how many). --}}
+{{-- The filters above an invoice or receipt list. Takes $route, $filters (ListFilters), $customers, $everywhere,
+     $counts (how many in these dates), $hint (what the search finds), $sums (label => amount of what was found) and $found (how many). --}}
 @use('App\Support\Money')
 @php($keep = $filters->query())
 <form method="GET" action="{{ route($route) }}" class="filters" role="search" data-filters>
@@ -16,7 +16,6 @@
             @endforeach
         </select>
         <select name="period" class="form-select" data-auto-submit="dates" aria-label="Dates">
-            <option value="">All dates</option>
             @foreach ($filters->periods() as $key => $label) <option value="{{ $key }}" @selected($filters->period === (string) $key)>{{ $label }}</option> @endforeach
         </select>
         <div class="filters__dates" data-dates @if ($filters->period !== 'dates') hidden @endif>
@@ -35,8 +34,8 @@
             <a href="{{ route($route, ['branch' => $everywhere ? 'all' : 'this']) }}" class="filters__clear"><i class="ri-close-line" aria-hidden="true"></i> Clear</a>
         @endif
         <nav class="seg" aria-label="Filter by branch">
-            <a href="{{ route($route, ['branch' => 'this'] + $keep) }}" class="{{ $everywhere ? '' : 'is-active' }}">This branch {{ $here }}</a>
-            <a href="{{ route($route, ['branch' => 'all'] + $keep) }}" class="{{ $everywhere ? 'is-active' : '' }}">All branches {{ $total }}</a>
+            <a href="{{ route($route, ['branch' => 'this'] + $keep) }}" class="{{ $everywhere ? '' : 'is-active' }}">This branch {{ $counts['this'] }}</a>
+            <a href="{{ route($route, ['branch' => 'all'] + $keep) }}" class="{{ $everywhere ? 'is-active' : '' }}">All branches {{ $counts['all'] }}</a>
         </nav>
     </div>
 </form>

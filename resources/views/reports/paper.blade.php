@@ -8,7 +8,7 @@
     $foot     the cells of the total row, or null
     $sums     label => value, below the table; the last one stands out
     $explain  [title, text] beside them
-    $size     paper__ledger (starts with a date), paper__names (starts with a name)
+    $size     paper__ledger (starts with a date), paper__names (starts with a name), or both (a date and many columns)
 --}}
 <article class="paper" aria-label="{{ $heading }}">
     @include('billing.paper-head')

@@ -5,15 +5,16 @@
 
 @section('actions')
     @if ($branch)
-        @can($model::MODULE . '.create')
-            <a href="{{ route($model::MODULE . '.create') }}" class="btn btn-primary"><i class="ri-add-line"></i> New {{ $model::taxed() === null ? 'proforma' : strtolower($model::LABEL) }}</a>
-        @endcan
+        <div class="d-flex gap-2">
+            @can($model::MODULE . '.download')
+                @include('reports.download', ['route' => $model::MODULE . '.report', 'keep' => $filters->query()])
+            @endcan
+            @can($model::MODULE . '.create')
+                <a href="{{ route($model::MODULE . '.create') }}" class="btn btn-primary"><i class="ri-add-line"></i> New {{ $model::taxed() === null ? 'proforma' : strtolower($model::LABEL) }}</a>
+            @endcan
+        </div>
     @endif
 @endsection
-
-@php
-    $what = strtolower($model::LABEL) . 's';
-@endphp
 
 @section('content')
     <dl class="panel statement {{ count($figures) === 3 ? 'statement--3' : '' }}">
@@ -32,8 +33,9 @@
         @if ($documents->isEmpty())
             <div class="empty empty--lg">
                 <i class="ri-file-list-3-line" aria-hidden="true"></i>
-                <strong>{{ $filters->any() ? 'Nothing found' : 'No ' . $what . ' yet' }}</strong>
-                <span>{{ $filters->any() ? 'Try another search or filter.' : 'The ones you make will be listed here.' }}</span>
+                @php([$title, $hint] = $filters->nothing(strtolower($model::LABEL) . 's', 'The ones you make will be listed here.'))
+                <strong>{{ $title }}</strong>
+                <span>{{ $hint }}</span>
             </div>
         @else
             @include('billing.table', ['showCustomer' => true])

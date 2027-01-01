@@ -3,9 +3,19 @@
 @section('title', 'Expenses')
 @section('subtitle', $everywhere ? 'All branches.' : ($branch ? 'Spent in ' . $branch->name . '.' : 'Add a branch first.'))
 
+@php
+    use App\Models\Expense;
+    use App\Support\Money;
+    $keep = array_filter(['branch' => $everywhere ? 'all' : 'this', 'type' => $type, 'month' => $month === today()->format('Y-m') ? null : $month, 'category' => $category?->uid, 'q' => is_string(request('q')) ? request('q') : null]);
+    $link = fn (array $change) => route('expenses.index', array_filter($change + $keep));
+    $filtered = $type || $category || isset($keep['q']);
+    $period = ($months + $bills)[$month];
+@endphp
+
 @section('actions')
     @if ($branch)
         <div class="d-flex gap-2">
+            @include('reports.download', ['route' => 'expenses.report', 'keep' => \Illuminate\Support\Arr::except($keep, 'branch')])
             @can('expenses.update')
                 <a href="{{ route('expense-categories.index') }}" class="btn btn-outline"><i class="ri-price-tag-3-line"></i> Categories</a>
             @endcan
@@ -15,15 +25,6 @@
         </div>
     @endif
 @endsection
-
-@php
-    use App\Models\Expense;
-    use App\Support\Money;
-    $keep = array_filter(['branch' => $everywhere ? 'all' : 'this', 'type' => $type, 'month' => $month === today()->format('Y-m') ? null : $month, 'category' => $category?->uid, 'q' => is_string(request('q')) ? request('q') : null]);
-    $link = fn (array $change) => route('expenses.index', array_filter($change + $keep));
-    $filtered = $type || $category || isset($keep['q']);
-    $period = ($months + $bills)[$month];
-@endphp
 
 @section('content')
     <nav class="panel exp-types" aria-label="Filter by type">

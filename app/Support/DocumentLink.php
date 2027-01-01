@@ -32,4 +32,12 @@ class DocumentLink
             default => route('customers.'.$document::MODULE.".{$page}", array_filter([$customer, $record])),
         };
     }
+
+    /** The list with the month of this document open, like after deleting it. Inside a customer's page there are no months. */
+    public static function month(SalesDocument|Receipt $document): string
+    {
+        $month = ($document instanceof Receipt ? $document->receipt_date : $document->invoice_date)->format('Y-m');
+
+        return self::to('index', $document).(self::customer() || $month === today()->format('Y-m') ? '' : '?period='.$month);
+    }
 }

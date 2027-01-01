@@ -19,6 +19,7 @@ use App\Support\DocumentLink;
 use App\Support\InvoiceMath;
 use App\Support\Letterhead;
 use App\Support\ListFilters;
+use App\Support\ListReport;
 use App\Support\Money;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -50,7 +51,8 @@ abstract class SalesDocumentController extends Controller implements HasMiddlewa
         $module = static::MODEL::MODULE;
 
         return [
-            new Middleware("permission:{$module}.view", only: ['index', 'show']),
+            new Middleware("permission:{$module}.view", only: ['index', 'report', 'show']),
+            new Middleware("permission:{$module}.download", only: ['report']),
             new Middleware("permission:{$module}.create", only: ['create', 'store']),
             new Middleware("permission:{$module}.update", only: ['edit', 'update']),
             new Middleware("permission:{$module}.cancel", only: ['cancel', 'restore']),
@@ -59,6 +61,49 @@ abstract class SalesDocumentController extends Controller implements HasMiddlewa
     }
 
     public function index(Request $request): View
+    {
+        [$branch, $everywhere, $filters, $scope, $found] = $this->listing($request);
+        $bills = is_subclass_of(static::MODEL, Invoice::class);
+        $count = fn (Builder $all) => $filters->within($all)->count();
+
+        return view('billing.index', [
+            'branch' => $branch,
+            'everywhere' => $everywhere,
+            'here' => static::MODEL::where('branch_id', $branch?->id)->exists(),
+            'counts' => ['this' => $count(static::MODEL::where('branch_id', $branch?->id)), 'all' => $count(static::MODEL::query())],
+            'filters' => $filters,
+            'customers' => $filters->customers($scope()),
+            'figures' => $this->figures($filters, fn () => $filters->within($scope())->whereNull('cancelled_at')) + ($bills ? ['To receive' => $this->toReceive($scope())] : []),
+            'sums' => $filters->any() ? ['Total' => (float) $found()->whereNull('cancelled_at')->sum('net')] + ($bills ? ['To receive' => Invoice::outstanding($found()->open())] : []) : [],
+            'model' => static::MODEL,
+            'documents' => $found()->with(['party', 'branch:id,code,name'])
+                ->when($bills, fn (Builder $q) => $q->withReceived())
+                ->orderByDesc('invoice_date')->orderByDesc('id')->paginate(20)->withQueryString(),
+        ]);
+    }
+
+    /** Everything the list shows with these filters, on one A4 paper to download or print. */
+    public function report(Request $request): View|RedirectResponse
+    {
+        [$branch, $everywhere, $filters, , $found] = $this->listing($request);
+
+        if (! $branch) {
+            return redirect()->route(static::MODEL::MODULE.'.index')->with('warning', 'Add a branch first.');
+        }
+
+        $documents = $found()->with(['party', 'branch:id,code,name'])
+            ->when(is_subclass_of(static::MODEL, Invoice::class), fn (Builder $q) => $q->withReceived())
+            ->orderBy('invoice_date')->orderBy('id')->get();
+
+        return view('reports.list', ListReport::invoices(static::MODEL, $documents, $branch, $everywhere, $filters) + ['back' => route(static::MODEL::MODULE.'.index', ['branch' => $everywhere ? 'all' : 'this'] + $filters->query())]);
+    }
+
+    /**
+     * The branch, whether all branches are shown, the filters, all records of the branch, and those the filters leave.
+     *
+     * @return array{0: ?Branch, 1: bool, 2: ListFilters, 3: Closure(): Builder, 4: Closure(): Builder}
+     */
+    private function listing(Request $request): array
     {
         $branch = $this->current->get($request->user());
         $everywhere = $this->current->listsAll($request, $branch, static::MODEL);
@@ -74,37 +119,23 @@ abstract class SalesDocumentController extends Controller implements HasMiddlewa
         $type = $filters->chosen['type'] ?? null;
 
         $scope = fn () => static::MODEL::query()->when(! $everywhere, fn ($q) => $q->where('branch_id', $branch?->id));
-        $month = fn () => $scope()->whereNull('cancelled_at')->whereBetween('invoice_date', [today()->startOfMonth(), today()->endOfMonth()]);
         $found = fn () => $filters->apply($scope())
             ->when($type, fn (Builder $q) => $q->where('with_tax', $type === 'tax'))
             ->when($status, fn (Builder $q) => $bills && $status === 'open' ? $q->open() : $q->ofStatus($status));
 
-        return view('billing.index', [
-            'branch' => $branch,
-            'everywhere' => $everywhere,
-            'here' => static::MODEL::where('branch_id', $branch?->id)->count(),
-            'total' => static::MODEL::count(),
-            'filters' => $filters,
-            'customers' => $filters->customers($scope()),
-            'figures' => $this->figures($month) + ($bills ? ['To receive' => $this->toReceive($scope())] : []),
-            'sums' => $filters->any() ? ['Total' => (float) $found()->whereNull('cancelled_at')->sum('net')] + ($bills ? ['To receive' => Invoice::outstanding($found()->open())] : []) : [],
-            'model' => static::MODEL,
-            'documents' => $found()->with(['party', 'branch:id,code,name'])
-                ->when($bills, fn (Builder $q) => $q->withReceived())
-                ->orderByDesc('invoice_date')->orderByDesc('id')->paginate(20)->withQueryString(),
-        ]);
+        return [$branch, $everywhere, $filters, $scope, $found];
     }
 
-    /** Three sums above the list. @param  Closure(): Builder  $month  this month's, without cancelled @return array<string, array{0: string, 1: string}> */
-    private function figures(Closure $month): array
+    /** Three sums above the list. @param  Closure(): Builder  $dated  those of the chosen dates, without cancelled @return array<string, array{0: string, 1: string}> */
+    private function figures(ListFilters $filters, Closure $dated): array
     {
-        $name = today()->format('F Y');
-        $sum = fn (string $column, ?bool $tax = null) => Money::inr((float) $month()->when($tax !== null, fn ($q) => $q->where('with_tax', $tax))->sum($column));
+        $name = $filters->label();
+        $sum = fn (string $column, ?bool $tax = null) => Money::inr((float) $dated()->when($tax !== null, fn ($q) => $q->where('with_tax', $tax))->sum($column));
 
-        return ['This month' => [$sum('net'), "{$name}, without cancelled"]] + match (static::MODEL::taxed()) {
+        return [$filters->isCurrentMonth() ? 'This month' : 'Total' => [$sum('net'), "{$name}, without cancelled"]] + match (static::MODEL::taxed()) {
             null => ['With GST' => [$sum('net', true), $name], 'Without GST' => [$sum('net', false), $name]],
             true => ['Before GST' => [$sum('amount'), $name], 'GST' => [$sum('tax'), $name]],
-            false => ['Invoices' => [(string) $month()->count(), $name], 'Discount given' => [$sum('discount'), $name]],
+            false => ['Invoices' => [(string) $dated()->count(), $name], 'Discount given' => [$sum('discount'), $name]],
         };
     }
 
@@ -114,7 +145,7 @@ abstract class SalesDocumentController extends Controller implements HasMiddlewa
         $open = $bills->open();
         $count = $open->count();
 
-        return [Money::inr(Invoice::outstanding($open)), $count ? $count.' unpaid '.Str::plural('invoice', $count) : 'Everything is paid'];
+        return [Money::inr(Invoice::outstanding($open)), $count ? $count.' unpaid '.Str::plural('invoice', $count).', all dates' : 'Everything is paid'];
     }
 
     public function show(SalesDocument $document): View
@@ -365,7 +396,7 @@ abstract class SalesDocumentController extends Controller implements HasMiddlewa
 
         $this->log->record(self::event('deleted'), $request->user(), ['number' => $document->number] + ($freed ? ['freed' => (string) $freed] : []));
 
-        return redirect()->to(DocumentLink::to('index', static::MODEL))->with('success', "{$document->number} deleted.".($freed ? ' The '.Money::inr($freed).' paid for it is now used for other unpaid invoices of the customer, or kept as their advance.' : ''));
+        return redirect()->to(DocumentLink::month($document))->with('success', "{$document->number} deleted.".($freed ? ' The '.Money::inr($freed).' paid for it is now used for other unpaid invoices of the customer, or kept as their advance.' : ''));
     }
 
     /* ---------------------------------------------------------------- */

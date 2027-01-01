@@ -111,6 +111,7 @@ Route::middleware(['auth', 'password.current', 'prevent-back-history'])->group(f
         });
 
         Route::get($module, [$controller, 'index'])->name("{$module}.index");
+        Route::get("{$module}/report", [$controller, 'report'])->name("{$module}.report");
         Route::prefix($module)->name("{$module}.")->group($pages);
 
         // The same pages, inside a customer's page
@@ -128,6 +129,7 @@ Route::middleware(['auth', 'password.current', 'prevent-back-history'])->group(f
         Route::delete('{receipt}', 'destroy')->name('destroy');
     });
     Route::get('payment-receipts', [ReceiptController::class, 'index'])->name('payment-receipts.index');
+    Route::get('payment-receipts/report', [ReceiptController::class, 'report'])->name('payment-receipts.report');
     Route::prefix('payment-receipts')->name('payment-receipts.')->group($receipts);
     Route::prefix('customers/{party}/payment-receipts')->name('customers.payment-receipts.')->middleware(InsideCustomer::class)->group($receipts);
 
@@ -157,6 +159,7 @@ Route::middleware(['auth', 'password.current', 'prevent-back-history'])->group(f
     Route::get('ageing', [AgeingController::class, 'index'])->name('ageing.index');
 
     // Expenses, and the categories they are sorted into
+    Route::get('expenses/report', [ExpenseController::class, 'report'])->name('expenses.report');
     Route::get('expenses/{expense}/file', [ExpenseController::class, 'file'])->name('expenses.file');
     Route::resource('expenses', ExpenseController::class);
     Route::resource('expense-categories', ExpenseCategoryController::class)->parameters(['expense-categories' => 'category'])->only(['index', 'store', 'update', 'destroy']);
