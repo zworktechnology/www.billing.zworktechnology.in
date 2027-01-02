@@ -17,9 +17,9 @@ class LogOtpSender implements OtpSender
         return null;
     }
 
-    public function sendActivation(string $msisdn, string $name, string $validity, string $token): ?string
+    public function sendActivation(string $msisdn, string $name, string $invitedBy, string $role, int $days, string $token): ?string
     {
-        Log::info('[WhatsApp activation — log driver, NOT SENT] to ****'.substr($msisdn, -4).": {$name}, valid {$validity}: ".route('activation.show', $token));
+        Log::info('[WhatsApp activation — log driver, NOT SENT] to ****'.substr($msisdn, -4).": {$name}, added by {$invitedBy} as {$role}, valid {$days} days: ".route('activation.show', $token));
 
         return null;
     }

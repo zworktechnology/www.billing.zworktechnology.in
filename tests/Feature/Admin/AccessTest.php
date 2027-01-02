@@ -7,7 +7,9 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\UserInvitation;
 use App\Models\WhatsAppMessage;
+use App\Services\WhatsApp\MetaCloudOtpSender;
 use App\Services\WhatsApp\OtpSender;
+use Illuminate\Support\Facades\Http;
 use Tests\Feature\Auth\FakeOtpSender;
 
 class AccessTest extends AdminTestCase
@@ -67,7 +69,9 @@ class AccessTest extends AdminTestCase
         $sent = $this->whatsapp->activations[0];
         $this->assertSame('919876543210', $sent['to']);
         $this->assertSame('Asha Raman', $sent['name']);
-        $this->assertSame('3 days', $sent['validity']);
+        $this->assertSame($user->invitation->inviter->name, $sent['by']);
+        $this->assertSame('Accounts', $sent['role']);
+        $this->assertSame(3, $sent['days']);
         $this->assertMatchesRegularExpression('/^[A-Za-z0-9]{40}$/', $sent['token']);
 
         // Only a hash of the token is stored; the WhatsApp log has a row without it.
@@ -77,6 +81,59 @@ class AccessTest extends AdminTestCase
 
         // Cannot sign in before activation.
         $this->post('/login', ['login' => 'asha.raman', 'password' => 'anything'])->assertSessionHasErrors();
+    }
+
+    public function test_the_activation_message_says_who_added_them_and_as_what(): void
+    {
+        $admin = User::factory()->create(['name' => 'Meera Nair'])->assignRole('Super Admin');
+
+        $this->invite($admin, ['roles' => ['Client', 'Accountant'], 'valid_hours' => '168']);
+        $this->invite($admin, ['username' => 'ravi', 'email' => 'ravi@example.test', 'mobile' => '9876543211', 'valid_hours' => '24', 'designation' => "Sales\tExecutive"]);
+        $this->invite($admin, ['username' => 'devi', 'email' => 'devi@example.test', 'mobile' => '9876543212', 'designation' => '']);
+
+        $this->assertSame(['Meera Nair', 'Accountant and Client', 7], $this->said(0));
+        $this->assertSame(['Meera Nair', 'Sales Executive', 1], $this->said(1)); // no role: their designation
+        $this->assertSame(['Meera Nair', 'a team member', 3], $this->said(2));
+
+        // Someone else sends it again: it still names the person who added them.
+        $this->travel(2)->minutes();
+        $this->actingAs($this->superAdmin())->post('/admin/access/'.User::where('username', 'ravi')->value('uid').'/resend')->assertSessionHas('success');
+        $this->assertSame(['Meera Nair', 'Sales Executive', 1], $this->said(3));
+    }
+
+    /** @return array{0: string, 1: string, 2: int} */
+    private function said(int $message): array
+    {
+        $sent = $this->whatsapp->activations[$message];
+
+        return [$sent['by'], $sent['role'], $sent['days']];
+    }
+
+    public function test_activation_goes_to_whatsapp_in_the_shape_the_template_expects(): void
+    {
+        Http::fake(['*' => Http::response(['messages' => [['id' => 'wamid.1']]])]);
+        $sender = new MetaCloudOtpSender([
+            'api_url' => 'https://graph.example.test/v21.0', 'phone_number_id' => '100', 'access_token' => 'test-token',
+            'activation_template' => 'zwork_billing_account_activate', 'activation_language' => 'en_US',
+        ]);
+
+        $this->assertSame('wamid.1', $sender->sendActivation('919876543210', 'Asha Raman', 'Meera Nair', 'Accountant', 3, str_repeat('a', 40)));
+
+        Http::assertSent(fn ($request) => $request->url() === 'https://graph.example.test/v21.0/100/messages'
+            && $request['to'] === '919876543210'
+            && $request['template'] === [
+                'name' => 'zwork_billing_account_activate',
+                'language' => ['code' => 'en_US'],
+                'components' => [
+                    ['type' => 'body', 'parameters' => [
+                        ['type' => 'text', 'text' => 'Asha Raman'],
+                        ['type' => 'text', 'text' => 'Meera Nair'],
+                        ['type' => 'text', 'text' => 'Accountant'],
+                        ['type' => 'text', 'text' => '3'],
+                    ]],
+                    ['type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => [['type' => 'text', 'text' => str_repeat('a', 40)]]],
+                ],
+            ]);
     }
 
     public function test_activation_link_sets_the_password_and_switches_the_account_on(): void

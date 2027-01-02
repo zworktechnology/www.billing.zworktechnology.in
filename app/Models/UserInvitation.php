@@ -36,8 +36,9 @@ class UserInvitation extends Model
         return $this->accepted_at === null && $this->expires_at->isFuture();
     }
 
-    public function validityLabel(): string
+    /** The WhatsApp message counts in days. */
+    public function validityDays(): int
     {
-        return self::VALIDITY[$this->valid_hours] ?? $this->valid_hours.' hours';
+        return max(1, intdiv($this->valid_hours, 24));
     }
 }

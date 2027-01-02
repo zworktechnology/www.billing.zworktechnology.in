@@ -23,16 +23,16 @@ class FakeOtpSender implements OtpSender
         return 'wamid.fake'.count($this->sent);
     }
 
-    /** @var array<int, array{to: string, name: string, validity: string, token: string}> */
+    /** @var array<int, array{to: string, name: string, by: string, role: string, days: int, token: string}> */
     public array $activations = [];
 
-    public function sendActivation(string $msisdn, string $name, string $validity, string $token): ?string
+    public function sendActivation(string $msisdn, string $name, string $invitedBy, string $role, int $days, string $token): ?string
     {
         if ($this->fail) {
             throw new WhatsAppDeliveryException('WhatsApp rejected the message.', '#132001 Template name does not exist', 404);
         }
 
-        $this->activations[] = ['to' => $msisdn, 'name' => $name, 'validity' => $validity, 'token' => $token];
+        $this->activations[] = ['to' => $msisdn, 'name' => $name, 'by' => $invitedBy, 'role' => $role, 'days' => $days, 'token' => $token];
 
         return 'wamid.act'.count($this->activations);
     }

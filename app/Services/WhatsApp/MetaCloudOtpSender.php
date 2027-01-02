@@ -33,12 +33,15 @@ class MetaCloudOtpSender implements OtpSender
         return $this->sendTemplate($msisdn, 'otp_template', $this->config['otp_language'] ?? 'en_US', $components);
     }
 
-    public function sendActivation(string $msisdn, string $name, string $validity, string $token): ?string
+    public function sendActivation(string $msisdn, string $name, string $invitedBy, string $role, int $days, string $token): ?string
     {
+        // Hello {{1}} … {{2}} has added you to Zwork Billing as {{3}} … The link expires in {{4}} days.
         return $this->sendTemplate($msisdn, 'activation_template', $this->config['activation_language'] ?? 'en_US', [
             ['type' => 'body', 'parameters' => [
                 ['type' => 'text', 'text' => $name],
-                ['type' => 'text', 'text' => $validity],
+                ['type' => 'text', 'text' => $invitedBy],
+                ['type' => 'text', 'text' => $role],
+                ['type' => 'text', 'text' => (string) $days],
             ]],
             // Button URL in the template: <APP_URL>/activate/{{1}}
             ['type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => [['type' => 'text', 'text' => $token]]],

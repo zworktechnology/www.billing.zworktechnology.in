@@ -18,10 +18,12 @@ interface OtpSender
      * Send the "activate your account" message: an approved Utility template
      * whose URL button ends in the one-time link token.
      *
-     * @param  string  $validity  e.g. "3 days"
+     * @param  string  $invitedBy  who added them
+     * @param  string  $role  what they were added as, e.g. "Accountant"
+     * @param  int  $days  how long the link works
      * @return string|null The provider's message id, when it gives one.
      *
      * @throws WhatsAppDeliveryException
      */
-    public function sendActivation(string $msisdn, string $name, string $validity, string $token): ?string;
+    public function sendActivation(string $msisdn, string $name, string $invitedBy, string $role, int $days, string $token): ?string;
 }

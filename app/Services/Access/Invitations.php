@@ -8,6 +8,7 @@ use App\Services\Auth\AuthLogger;
 use App\Services\WhatsApp\OtpSender;
 use App\Services\WhatsApp\WhatsAppDeliveryException;
 use App\Services\WhatsApp\WhatsAppLog;
+use App\Support\Access;
 use App\Support\Phone;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -88,7 +89,14 @@ class Invitations
 
         try {
             $this->whatsapp->attempt($user, self::PURPOSE, Phone::toMsisdn($user->mobile), request()->ip(),
-                fn () => $this->sender->sendActivation(Phone::toMsisdn($user->mobile), Str::limit($user->name, 60, ''), $invitation->validityLabel(), $token));
+                fn () => $this->sender->sendActivation(
+                    Phone::toMsisdn($user->mobile),
+                    self::forTemplate($user->name),
+                    self::forTemplate($invitation->inviter?->name ?? $by?->name ?? config('app.name')),
+                    self::forTemplate($this->addedAs($user)),
+                    $invitation->validityDays(),
+                    $token,
+                ));
         } catch (WhatsAppDeliveryException $e) {
             $error = trim($e->getMessage().' '.$e->detail);
             $invitation->forceFill(['last_error' => mb_substr($error, 0, 500)])->save();
@@ -103,6 +111,18 @@ class Invitations
         }
 
         return null;
+    }
+
+    /** "Accountant", or "Accountant and Client"; without a role their designation. */
+    private function addedAs(User $user): string
+    {
+        return Access::sortRoles($user->roles)->pluck('name')->join(', ', ' and ') ?: ($user->designation ?: 'a team member');
+    }
+
+    /** WhatsApp refuses a template value that is empty or has line breaks, tabs or long runs of spaces. */
+    private static function forTemplate(string $value): string
+    {
+        return Str::limit(Str::squish($value), 60, '');
     }
 
     public function secondsUntilResend(UserInvitation $invitation): int
